@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -59,6 +59,17 @@ jobs:
         with:
           path: './dist'
 
+  # A separate job, as in GitHub's own Pages template. In the same job the
+  # deploy step asked for the artifact a fraction of a second after upload and
+  # sometimes got "0 artifacts" while GitHub was still registering it; a job
+  # that starts only after `build` finishes always finds it.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
