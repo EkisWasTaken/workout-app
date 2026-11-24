@@ -1,6 +1,6 @@
 <template>
   <div class="dashboard-view-wrapper">
-    <div class="dashboard-view">
+    <div class="dashboard-view page">
       <!-- One compact toolbar. The everyday actions stay one click away; the
            planning tools you reach for once a block live in the Plan menu. -->
       <div class="page-head">
@@ -2125,11 +2125,8 @@ watch(() => route.query.open, open => {
 /* min-height, not height: a fixed 100% clamps to the scroll container's padded
    content box, so the calendar overflowed past the padding that clears the nav. */
 .dashboard-view-wrapper { min-height: 100%; }
-.dashboard-view { padding: 24px 28px 40px; max-width: 1100px; margin: 0 auto; width: 100%; box-sizing: border-box; color: var(--text-color); }
-@media (max-width: 768px) { .dashboard-view { padding: 16px 16px 32px; } }
+.dashboard-view { color: var(--text-color); }
 
-.page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-.page-head .page-title { margin: 0; }
 
 .actions-bar { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 480px) {
@@ -2192,8 +2189,9 @@ watch(() => route.query.open, open => {
 }
 .action-button:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
 .action-button .n-icon { font-size: 1.1rem; }
-.action-button.primary { background: var(--primary-fill); border-color: transparent; color: var(--on-primary); font-weight: 600; }
-.action-button.primary:hover:not(:disabled) { background: var(--primary-fill-hover); border-color: transparent; }
+/* The soft primary every Naive button in the app uses (theme.ts). */
+.action-button.primary { background: var(--primary-soft); border-color: transparent; color: var(--primary-color); font-weight: 600; }
+.action-button.primary:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary-color); }
 
 /* Empty schedule: three ways in */
 .empty-start {

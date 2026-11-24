@@ -121,6 +121,7 @@
   --sidebar-width: 220px;
   --sidebar-collapsed-width: 68px;
   --nav-icon-size: 20px;
+  --topbar-height: 56px;
 
   /* Bottom nav: the bar is nav-height tall plus the phone's home-indicator inset.
      Anything that must clear it should offset by --mobile-nav-total. */
@@ -298,6 +299,96 @@ a { color: var(--primary-color); text-decoration: none; }
 /* One step down on phones, so a long title can't wrap the header. */
 @media (max-width: 768px) {
   .page-title { font-size: 1.22rem; }
+}
+
+/* ── Page shell ─────────────────────────────────────────────────────────────
+ *
+ * Every view sits in the same column, so the title and the first card start at
+ * the same x on every page and switching tabs never makes the layout jump.
+ * Drill-down pages (a workout, the photo timeline) use the narrow measure. */
+.page {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  box-sizing: border-box;
+}
+.page--narrow { max-width: 880px; }
+@media (max-width: 768px) {
+  .page { padding: 16px 16px 32px; }
+}
+
+/* Title on the left, the page's actions on the right. */
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 38px;
+  margin-bottom: 18px;
+}
+.page-head .page-title { margin: 0; }
+.page-hint {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  max-width: 640px;
+  margin: 4px 0 0;
+}
+
+/* "← Parent" above a drill-down page's title. */
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.page-back:hover { color: var(--text-color); }
+
+/* Section tabs under a page title. One look everywhere they appear. */
+.tabbar {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: -1px;
+  padding: 9px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.tabbar button:hover { color: var(--text-secondary); }
+.tabbar button.active { color: var(--text-color); font-weight: 600; border-bottom-color: var(--primary-color); }
+.tabbar button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; border-radius: 4px; }
+.tab-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 /* Reusable card surface.

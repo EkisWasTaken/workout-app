@@ -296,9 +296,9 @@ const exportSize = frameSize(720)
 </script>
 
 <template>
-	<div class="photos-view">
+	<div class="photos-view page page--narrow">
 		<header class="pv-head">
-			<router-link :to="{ name: 'Home', query: { tab: 'body' } }" class="pv-back">
+			<router-link :to="{ name: 'Home', query: { tab: 'body' } }" class="page-back">
 				<n-icon :component="ArrowBackOutline" /> Body
 			</router-link>
 			<div class="pv-title-row">
@@ -548,24 +548,8 @@ const exportSize = frameSize(720)
 </template>
 
 <style scoped>
-.photos-view {
-	max-width: 900px;
-	margin: 0 auto;
-	padding: 24px 28px 40px;
-	box-sizing: border-box;
-}
-@media (max-width: 768px) { .photos-view { padding: 16px 16px 32px; } }
 
 .pv-head { margin-bottom: 18px; }
-.pv-back {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	font-size: 0.8rem;
-	color: var(--text-muted);
-	margin-bottom: 8px;
-}
-.pv-back:hover { color: var(--text-color); }
 .pv-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pv-due {
 	display: inline-flex;
@@ -624,25 +608,6 @@ const exportSize = frameSize(720)
 .pv-empty-btn { margin-top: 6px; }
 .pv-loading-page { color: var(--text-muted); font-size: 0.85rem; padding: 30px 0; text-align: center; }
 
-.tabbar {
-	display: flex;
-	gap: 4px;
-	border-bottom: 1px solid var(--border-color);
-	margin-bottom: 18px;
-}
-.tabbar button {
-	font: inherit;
-	font-size: 0.9rem;
-	padding: 8px 14px;
-	background: none;
-	border: none;
-	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
-	color: var(--text-secondary);
-	cursor: pointer;
-}
-.tabbar button:hover { color: var(--text-color); }
-.tabbar button.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
 .pv-count {
 	margin-left: 6px;
 	font-size: 0.7rem;

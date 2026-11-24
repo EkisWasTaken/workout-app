@@ -1,11 +1,15 @@
 <template>
 	<div class="profile-view-wrapper">
-		<div class="profile-content">
-			<h1 class="page-title">Profile &amp; settings</h1>
-			<p class="page-hint">
-				About you, your account and how the app looks. Running fitness, goal times and races
-				live in <router-link to="/goals" class="stat-inline-link">Goals &amp; races</router-link>.
-			</p>
+		<div class="profile-content page">
+			<header class="page-head">
+				<div>
+					<h1 class="page-title">Profile &amp; settings</h1>
+					<p class="page-hint">
+						About you, your account and how the app looks. Running fitness, goal times and races
+						live in <router-link to="/goals" class="stat-inline-link">Goals &amp; races</router-link>.
+					</p>
+				</div>
+			</header>
 
 			<!-- Only the owner can act on a pending migration, so only the owner is
 			     shown the filename. Everyone else gets plain language. -->
@@ -312,12 +316,8 @@ onMounted(async () => {
    a laptop it left two thirds of the window empty and pushed the lower cards
    below the fold. Wide enough for two columns of cards, still capped so the
    rows never become a tracking exercise on an ultrawide. */
-.profile-content { padding: 24px 28px 40px; max-width: 1180px; margin: 0 auto; width: 100%; box-sizing: border-box; }
 .profile-content > .board { margin-bottom: 18px; }
-@media (max-width: 768px) { .profile-content { padding: 16px 16px 32px; } }
 
-.page-title { margin-bottom: 6px; }
-.page-hint { font-size: 0.9rem; color: var(--text-muted); margin: 0 0 18px; line-height: 1.5; max-width: 620px; }
 .card-title { font-size: 1rem; font-weight: 600; color: var(--text-color); }
 .settings-card { border-radius: var(--radius) !important; }
 /* Naive's default 24px card gutter costs a seventh of a 375px screen. */

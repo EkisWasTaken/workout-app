@@ -1,23 +1,32 @@
 <template>
   <div class="templates-view-wrapper">
-    <div class="templates-content">
-      <n-space justify="space-between" align="center" style="margin-bottom: 16px; width: 100%">
-        <h1 class="page-title">Templates</h1>
-        <n-button type="primary" @click="showAddTemplateModal = true">New template</n-button>
-      </n-space>
+    <div class="templates-content page">
+      <header class="page-head">
+        <div>
+          <h1 class="page-title">Templates</h1>
+          <p class="page-hint">
+            Sessions you do again and again. Build one once, then add it to any date. You can use and
+            copy anyone's templates, but only edit your own.
+          </p>
+        </div>
+        <n-button type="primary" @click="showAddTemplateModal = true">
+          <template #icon><n-icon :component="AddOutline" /></template>
+          New template
+        </n-button>
+      </header>
 
       <!-- The exercise library used to be its own page in the menu. It only
            exists to feed gym templates, so it lives here as a second tab. -->
-      <div class="tpl-tabs" role="tablist" aria-label="Templates sections">
-        <button class="tpl-tab" :class="{ on: tab === 'templates' }" role="tab"
+      <nav class="tabbar" role="tablist" aria-label="Templates sections">
+        <button :class="{ active: tab === 'templates' }" role="tab"
           :aria-selected="tab === 'templates'" @click="setTab('templates')">
-          Templates<span class="tpl-tab-count">{{ templates.length }}</span>
+          Templates<span class="tab-count">{{ templates.length }}</span>
         </button>
-        <button class="tpl-tab" :class="{ on: tab === 'exercises' }" role="tab"
+        <button :class="{ active: tab === 'exercises' }" role="tab"
           :aria-selected="tab === 'exercises'" @click="setTab('exercises')">
-          Exercise library<span class="tpl-tab-count">{{ exerciseLibrary.length }}</span>
+          Exercise library<span class="tab-count">{{ exerciseLibrary.length }}</span>
         </button>
-      </div>
+      </nav>
 
       <ExerciseLibrary
         v-if="tab === 'exercises'"
@@ -32,13 +41,6 @@
       />
 
       <template v-else>
-      <p class="hint">
-        A template is a session you do again and again — a push day, a threshold run. Build it once,
-        then add it to any date from here or with "Add session" on the schedule.
-        Templates are shared with everyone using the app: you can use and copy anyone's,
-        but only edit or delete your own.
-      </p>
-
       <!-- While the library loads, rows the same height as the real ones. The
            list used to be blank and then pop into place, pushing the page down. -->
       <div v-if="loadingTemplates" class="tpl-skeletons">
@@ -181,13 +183,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, h } from 'vue';
+import { ref, computed, onMounted, h, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   NButton, NList, NListItem, NThing, NModal, NSpace, NInput, NInputNumber,
   useMessage, NDataTable, NPopconfirm, NFormItem, NRadioGroup, NRadioButton, NEmpty,
-  NDatePicker, NSelect, NAutoComplete,
+  NDatePicker, NSelect, NAutoComplete, NIcon,
 } from 'naive-ui';
+import { AddOutline } from '@vicons/ionicons5';
 import { addWeeks, format } from 'date-fns';
 import type { WorkoutTemplate, WorkoutTemplateExercise, TemplateKind, Exercise } from '../types';
 import { db, NOT_YOUR_TEMPLATE } from '@/db';
@@ -517,6 +520,8 @@ const router = useRouter();
 type Tab = 'templates' | 'exercises';
 /** `?tab=exercises` is how the old /exercises page and its links land here. */
 const tab = ref<Tab>(route.query.tab === 'exercises' ? 'exercises' : 'templates');
+// Follow the URL too, so a link to ?tab=exercises works from this page itself.
+watch(() => route.query.tab, q => { tab.value = q === 'exercises' ? 'exercises' : 'templates'; });
 function setTab(next: Tab) {
   tab.value = next;
   const { tab: _drop, ...rest } = route.query;
@@ -554,10 +559,6 @@ onMounted(async () => {
 
 <style scoped>
 .templates-view-wrapper { width: 100%; min-height: 100%; }
-.templates-content { padding: 24px 28px 40px; max-width: 1180px; margin: 0 auto; width: 100%; box-sizing: border-box; }
-@media (max-width: 768px) { .templates-content { padding: 16px 16px 32px; } }
-
-.page-title { margin: 0; }
 
 .tpl-skeletons {
   width: 100%;
@@ -573,19 +574,6 @@ onMounted(async () => {
 }
 .tpl-skeleton-row + .tpl-skeleton-row { border-top: 1px solid var(--border-color); }
 .tpl-skeleton-main { flex: 1; display: flex; flex-direction: column; gap: 8px; }
-.tpl-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); }
-.tpl-tab {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 8px 12px; margin-bottom: -1px;
-  border: none; border-bottom: 2px solid transparent; background: none;
-  font: inherit; font-size: 0.86rem; color: var(--text-secondary); cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
-}
-.tpl-tab:hover { color: var(--text-color); }
-.tpl-tab.on { color: var(--text-color); font-weight: 600; border-bottom-color: var(--primary-color); }
-.tpl-tab:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; border-radius: 4px; }
-.tpl-tab-count { font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-muted); font-weight: 400; }
-.hint { font-size: 0.9rem; color: var(--text-muted); margin: 0 0 18px; line-height: 1.5; }
 
 .tpl-kind {
   display: inline-block;

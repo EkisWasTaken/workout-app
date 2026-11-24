@@ -1,21 +1,13 @@
 <template>
-  <div v-if="upcomingRaces.length > 0" class="race-bar" :class="{ urgent: isUrgent }">
-    <div v-if="nextRace" class="next-race">
-      <span class="race-flag"><n-icon :component="FlagOutline" /></span>
-      <span class="race-label">Next race</span>
-      <span class="race-name">{{ nextRace.name }}</span>
-      <span class="race-count" :class="{ urgent: isUrgent }">
-        {{ daysRemaining === 0 ? 'today' : daysRemaining === 1 ? 'tomorrow' : `in ${daysRemaining} days` }}
-      </span>
-    </div>
-
-    <div v-if="followingRaces.length > 0" class="race-chain">
-      <span class="chain-label">Then</span>
-      <span v-for="race in followingRaces" :key="race.id" class="chain-item">
-        {{ race.name }} · {{ formatDateShort(race.date) }}
-      </span>
-    </div>
-  </div>
+  <!-- A pill in the top bar: the next race and how far off it is. The races
+       after it ride along in the tooltip. -->
+  <router-link v-if="nextRace" to="/goals" class="race-pill" :class="{ urgent: isUrgent }" :title="tooltip">
+    <n-icon :component="FlagOutline" class="race-flag" />
+    <span class="race-name">{{ nextRace.name }}</span>
+    <span class="race-count">
+      {{ daysRemaining === 0 ? 'Today' : daysRemaining === 1 ? 'Tomorrow' : `${daysRemaining} days` }}
+    </span>
+  </router-link>
 </template>
 
 <script setup lang="ts">
@@ -50,6 +42,14 @@ const upcomingRaces = computed(() => {
 
 const nextRace = computed(() => upcomingRaces.value[0]);
 const followingRaces = computed(() => upcomingRaces.value.slice(1, 4));
+const tooltip = computed(() => {
+  if (!nextRace.value) return '';
+  const head = `Next race: ${nextRace.value.name} · ${formatDateShort(nextRace.value.date)}`;
+  return followingRaces.value.length
+    ? `${head}
+Then: ${followingRaces.value.map(r => `${r.name} · ${formatDateShort(r.date)}`).join(', ')}`
+    : head;
+});
 
 const daysRemaining = computed(() => {
   if (!nextRace.value) return 0;
@@ -85,35 +85,34 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.race-bar {
-  display: flex;
+.race-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 28px;
+  gap: 8px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
   background: var(--surface-color);
-  border-bottom: 1px solid var(--border-color);
-  flex-wrap: wrap;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  text-decoration: none;
+  transition: border-color 0.15s;
 }
-.race-bar.urgent { background: var(--danger-soft); }
-
-.next-race { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.race-flag { display: flex; align-items: center; color: var(--primary-color); font-size: 1.1rem; }
-.race-bar.urgent .race-flag { color: var(--danger-color); }
-.race-label { font-size: 0.72rem; color: var(--text-muted);  }
-.race-name { font-weight: 600; color: var(--text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-pill:hover { border-color: var(--border-strong); }
+.race-flag { color: var(--primary-color); font-size: 0.95rem; flex-shrink: 0; }
+.race-name { font-weight: 600; color: var(--text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
 .race-count {
-  font-size: 0.78rem; font-weight: 600; color: var(--primary-color);
-  background: var(--primary-soft); padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  font-weight: 600; color: var(--primary-color); background: var(--primary-soft);
+  padding: 3px 9px; border-radius: 999px; white-space: nowrap;
 }
-.race-count.urgent { color: var(--danger-color); background: transparent; }
-
-.race-chain { display: flex; gap: 16px; color: var(--text-muted); font-size: 0.76rem; align-items: baseline; }
-.chain-label { font-size: 0.74rem;  }
+.race-pill.urgent .race-flag,
+.race-pill.urgent .race-count { color: var(--danger-color); }
+.race-pill.urgent .race-count { background: var(--danger-soft); }
 
 @media (max-width: 768px) {
-  .race-bar { padding: 8px 16px; }
-  .race-chain { display: none; }
-  .race-label { display: none; }
+  .race-name { display: none; }
+  .race-pill { padding: 0 4px 0 9px; }
 }
 </style>

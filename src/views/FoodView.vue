@@ -1,6 +1,6 @@
 <template>
-	<div class="food-view">
-		<header class="food-head">
+	<div class="food-view page">
+		<header class="page-head food-head">
 			<h1 class="page-title">Food</h1>
 			<div v-if="tab === 'diary'" class="day-nav">
 				<button class="nav-btn" aria-label="Previous day" @click="shiftDay(-1)">
@@ -36,7 +36,8 @@
 		<FoodsPanel v-if="tab === 'foods'" class="card lib-card" />
 		<SavedMealsPanel v-else-if="tab === 'meals'" class="card lib-card" />
 
-		<template v-else>
+		<div v-else class="board diary-board">
+			<div class="board-stack">
 			<!-- The day's budget: each meal is its own segment, so the bar shows
 			     what every meal cost of the day, not just the total. -->
 			<section class="budget card">
@@ -160,6 +161,7 @@
 					</form>
 				</div>
 			</section>
+			</div>
 
 			<!-- Two weeks at a glance: each bar is a day, the tick its target. Click a day to open it. -->
 			<section v-if="historyDays.some(d => d.kcal != null)" class="history card">
@@ -180,7 +182,7 @@
 					</button>
 				</div>
 			</section>
-		</template>
+		</div>
 	</div>
 </template>
 
@@ -540,11 +542,9 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.food-view { padding: 24px 28px 48px; max-width: 760px; margin: 0 auto; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
-@media (max-width: 768px) { .food-view { padding: 16px 16px 32px; } }
+.food-view { display: flex; flex-direction: column; gap: 16px; }
 
-.food-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 36px; }
-.page-title { margin: 0; }
+.food-head { margin-bottom: 0; }
 .day-nav { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .day-label { min-width: 140px; text-align: center; font-size: 0.92rem; font-weight: 600; color: var(--text-color); }
 .nav-btn, .today-btn, .add-btn, .del-btn, .link {
@@ -556,16 +556,9 @@ onMounted(async () => {
 .today-btn { padding: 6px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; color: var(--primary-color); background: var(--primary-soft); }
 .link { padding: 0; color: var(--primary-color); text-decoration: underline; text-underline-offset: 2px; }
 
-.tabbar { display: flex; gap: 2px; margin-top: -4px; border-bottom: 1px solid var(--border-color); }
-.tabbar button {
-	display: inline-flex; align-items: center; gap: 7px;
-	background: transparent; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
-	color: var(--text-muted); font-family: inherit; font-size: 0.92rem; font-weight: 500;
-	padding: 9px 14px; cursor: pointer;
-}
-.tabbar button:hover { color: var(--text-secondary); }
-.tabbar button.active { color: var(--text-color); font-weight: 600; border-bottom-color: var(--primary-color); }
-.tab-count { font-size: 0.78rem; font-weight: 400; color: var(--text-muted); }
+.tabbar { margin: -4px 0 0; }
+/* The diary is the page; the two-week chart sits beside it on a wide screen. */
+@media (min-width: 1080px) { .diary-board { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 
 .card { padding: 20px 22px; }
 .lib-card { padding: 22px; }

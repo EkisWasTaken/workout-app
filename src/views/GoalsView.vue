@@ -1,11 +1,15 @@
 <template>
 	<div class="goals-view-wrapper">
-		<div class="goals-content">
-			<h1 class="page-title">Goals &amp; races</h1>
-			<p class="page-hint">
-				Your running fitness, the goals you're chasing and the races on your calendar.
-				Every pace on the schedule is worked out from what's on this page.
-			</p>
+		<div class="goals-content page">
+			<header class="page-head">
+				<div>
+					<h1 class="page-title">Goals &amp; races</h1>
+					<p class="page-hint">
+						Your running fitness, the goals you're chasing and the races on your calendar.
+						Every pace on the schedule is worked out from what's on this page.
+					</p>
+				</div>
+			</header>
 
 			<div v-if="goalsMigration" class="schema-warning">
 				<n-icon :component="WarningOutline" />
@@ -539,11 +543,7 @@ async function focusFromQuery() {
 .goals-view-wrapper { width: 100%; min-height: 100%; }
 #goals-races { scroll-margin-top: 16px; transition: box-shadow 0.4s; }
 #goals-races.focus-flash { box-shadow: 0 0 0 2px var(--primary-color); }
-.goals-content { padding: 24px 28px 40px; max-width: 1180px; margin: 0 auto; width: 100%; box-sizing: border-box; }
-@media (max-width: 768px) { .goals-content { padding: 16px 16px 32px; } }
 
-.page-title { margin-bottom: 6px; }
-.page-hint { font-size: 0.9rem; color: var(--text-muted); margin: 0 0 18px; line-height: 1.5; max-width: 620px; }
 .card-title { font-size: 1rem; font-weight: 600; color: var(--text-color); }
 .card-badge {
 	margin-left: 10px; font-size: 0.72rem; font-weight: 600; color: var(--primary-color);

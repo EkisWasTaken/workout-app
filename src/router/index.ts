@@ -15,6 +15,7 @@ const routes = [
 	{
 		path: "/workout/:id",
 		name: "WorkoutDetail",
+		meta: { nav: "Schedule", title: "Workout" },
 		component: () => import("@/views/WorkoutDetailView.vue"),
 	},
 	{

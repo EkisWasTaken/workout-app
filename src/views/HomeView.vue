@@ -24,6 +24,7 @@ import {
 } from 'date-fns'
 // Only one sport tab is ever on screen, and each drags in its own charts — so
 // they load on demand rather than bloating the initial bundle.
+const FitnessTab = defineAsyncComponent(() => import('./home/FitnessTab.vue'))
 const RunningTab = defineAsyncComponent(() => import('./home/RunningTab.vue'))
 const GymTab = defineAsyncComponent(() => import('./home/GymTab.vue'))
 const BikeTab = defineAsyncComponent(() => import('./home/BikeTab.vue'))
@@ -62,10 +63,12 @@ const fmt = (n: number) => {
 
 // ─── tabs ─────────────────────────────────────────────────────────────────────
 
-type TabKey = 'today' | 'running' | 'gym' | 'bike' | 'body'
+type TabKey = 'today' | 'fitness' | 'running' | 'gym' | 'bike' | 'body'
 
 const tabs = computed(() => [
 	{ key: 'today' as TabKey, label: 'Today' },
+	// Cross-sport: the load model counts every session, so it sits before the sports.
+	{ key: 'fitness' as TabKey, label: 'Fitness' },
 	...sportTabs.value.map(s => ({ key: s.key as TabKey, label: s.label })),
 	{ key: 'body' as TabKey, label: 'Body' },
 ])
@@ -559,17 +562,17 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 </script>
 
 <template>
-	<div class="home-view">
-		<header class="home-header">
+	<div class="home-view page">
+		<header class="page-head home-header">
 			<div>
-				<h1 class="greeting">{{ greeting }}<span v-if="userName">, {{ userName }}</span></h1>
+				<h1 class="page-title">{{ greeting }}<span v-if="userName">, {{ userName }}</span></h1>
 				<p class="subgreeting">{{ todayLabel }}</p>
 			</div>
 			<div class="header-actions">
 				<span v-if="weekStreak > 0" class="streak-badge">
 					<n-icon class="flame" :component="FlameOutline" /> {{ weekStreak }}-week streak
 				</span>
-				<router-link to="/schedule" class="primary-btn">
+				<router-link :to="{ name: 'Schedule', query: { open: 'add' } }" class="primary-btn">
 					<n-icon :component="AddOutline" /> Plan a session
 				</router-link>
 			</div>
@@ -1040,6 +1043,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			</div>
 		</template>
 
+		<FitnessTab v-else-if="tab === 'fitness'" />
 		<RunningTab v-else-if="tab === 'running'" />
 		<GymTab v-else-if="tab === 'gym'" />
 		<BikeTab v-else-if="tab === 'bike'" />
@@ -1048,14 +1052,8 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 </template>
 
 <style scoped>
-.home-view { padding: 24px 28px 48px; max-width: 1280px; margin: 0 auto; width: 100%; box-sizing: border-box; }
-@media (max-width: 768px) { .home-view { padding: 16px 16px 36px; } }
 
-.home-header {
-	display: flex; justify-content: space-between; align-items: flex-start;
-	gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
-}
-.greeting { font-size: 1.35rem; font-weight: 400; font-family: var(--font-serif); }
+.home-header { align-items: flex-start; }
 .subgreeting { margin: 4px 0 0; color: var(--text-secondary); font-size: 0.85rem; }
 .header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
@@ -1134,15 +1132,6 @@ a.ob-label:hover { text-decoration: underline; }
 .ob-why { margin: 3px 0 0; font-size: 0.76rem; line-height: 1.45; color: var(--text-muted); }
 
 /* Tabs */
-.tabbar { display: flex; gap: 2px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); overflow-x: auto; }
-.tabbar button {
-	background: transparent; border: none; border-bottom: 2px solid transparent;
-	color: var(--text-muted); font-family: inherit; font-size: 0.88rem; font-weight: 500;
-	padding: 9px 16px; cursor: pointer; white-space: nowrap;
-	transition: color 0.15s, border-color 0.15s;
-}
-.tabbar button:hover { color: var(--text-secondary); }
-.tabbar button.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
 
 /* Flat, like every other panel in the app: separated by its own fill rather
    than a frame. The border is kept at zero weight so nothing shifts when a
