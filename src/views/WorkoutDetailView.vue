@@ -1,15 +1,12 @@
 <template>
 	<div class="detail-view">
-		<div class="detail-inner">
+		<div class="detail-inner page page--narrow">
 
 			<!-- Header -->
 			<header class="detail-header">
-				<button class="back-btn" @click="handleBack">
+				<button class="page-back" @click="handleBack">
 					<n-icon :component="ArrowBackOutline" /> Back
 				</button>
-				<span v-if="workout" class="type-chip" :style="{ color: sportCol, background: sportColSoft }">
-					{{ SPORT_LABELS[sport] }}
-				</span>
 			</header>
 
 			<!-- A skeleton in the shape of the page, rather than a spinner in the
@@ -34,7 +31,10 @@
 
 				<!-- Workout title -->
 				<div class="detail-title-row">
-					<h1 class="detail-title">{{ workout.name }}</h1>
+					<div class="detail-title-line">
+						<h1 class="page-title detail-title">{{ workout.name }}</h1>
+						<span class="type-chip" :style="{ color: sportCol, background: sportColSoft }">{{ SPORT_LABELS[sport] }}</span>
+					</div>
 					<span class="detail-date">{{ formatDate(workout.date) }}</span>
 				</div>
 
@@ -220,6 +220,7 @@ import { buildActivityIndex, effectiveWorkoutType, resolveActivity, toActivityId
 import RouteMap from '@/components/RouteMap.vue'
 import Skeleton from '@/components/Skeleton.vue'
 import StreamTracks, { type StreamTrack } from '@/components/charts/StreamTracks.vue'
+import { settings } from '@/settings'
 import { PULSE_ZONES, getHRSettings, timeInZones, relativeEffort, fmtSecs, gradeAdjustedPace, estimateVO2max, estimateBikePower, repairedHrStream, activityAvgHR, activityMaxHR, splitHeartrates } from '@/utils/analysis'
 import { summariseHeartrate } from '@/utils/hrStream'
 import type { Workout, BestEffort } from '../types'
@@ -314,7 +315,7 @@ const hrSettings = computed(() => {
 const effortScore = computed(() => {
 	const a = stravaActivity.value
 	if (!a || !hrSettings.value.maxHR) return null
-	return relativeEffort(a, hrSettings.value.maxHR, hrSettings.value.restHR)
+	return relativeEffort(a, hrSettings.value.maxHR, hrSettings.value.restHR, settings.sex)
 })
 
 /**
@@ -552,24 +553,15 @@ onMounted(async () => {
 
 <style scoped>
 .detail-view { width: 100%; min-height: 100vh; }
-.detail-inner { max-width: 820px; margin: 0 auto; padding: 24px 28px 64px; }
-@media (max-width: 600px) { .detail-inner { padding: 16px 16px 48px; } }
 
 /* Header */
-.detail-header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
-.back-btn {
-	display: inline-flex; align-items: center; gap: 6px;
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	color: var(--text-secondary); padding: 7px 14px; border-radius: var(--radius-sm);
-	cursor: pointer; font-size: 0.85rem; font-family: var(--font-family);
-	transition: border-color 0.15s, color 0.15s;
-}
-.back-btn:hover { border-color: var(--border-strong); color: var(--text-color); }
+.detail-header { display: flex; align-items: center; gap: 12px; }
+.detail-title-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
 .type-chip { font-size: 0.78rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; text-transform: capitalize; }
 
 /* Title */
-.detail-title-row { margin-bottom: 24px; }
-.detail-title { font-size: 1.8rem; font-weight: 400; font-family: var(--font-serif); margin: 0 0 4px; }
+.detail-title-row { margin-bottom: 20px; }
+.detail-title { margin: 0; }
 .detail-date { color: var(--text-muted); font-size: 0.85rem; }
 
 /* Key stats */
@@ -577,7 +569,6 @@ onMounted(async () => {
 	display: flex; align-items: stretch;
 	background: var(--surface-color); border: 1px solid var(--border-color);
 	border-radius: var(--radius); margin-bottom: 12px; overflow: hidden;
-	box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 1px 4px rgba(0,0,0,0.25);
 }
 .stat-item { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; }
 .stat-divider { width: 1px; background: var(--border-color); flex-shrink: 0; }

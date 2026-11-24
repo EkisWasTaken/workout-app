@@ -15,6 +15,8 @@ import {
 	median,
 	referenceHR,
 	trainingLoad,
+	sessionRpeLoad,
+	SRPE_TO_TRIMP,
 	longTrend,
 	COMPARE_OFFSET,
 	REF_HRR,
@@ -289,6 +291,37 @@ describe('trainingLoad', () => {
 		const l = trainingLoad(acts, MAX_HR, REST_HR, 120, TODAY)!
 		expect(l.warmingUp).toBe(true)
 		expect(l.fitnessPrev).toBeNull()
+	})
+})
+
+describe('session-RPE load', () => {
+	it('puts an hour of hard lifting on the same scale as an hour of threshold running', () => {
+		// 60 min at ~80% HR reserve is ~150 TRIMP; RPE 7 for 60 min should land close.
+		const lift = sessionRpeLoad(60, 7)!
+		expect(lift).toBe(Math.round(60 * 7 * SRPE_TO_TRIMP))
+		expect(lift).toBeGreaterThan(130)
+		expect(lift).toBeLessThan(170)
+	})
+
+	it('treats an unrated session as moderate and ignores one with no duration', () => {
+		expect(sessionRpeLoad(60, undefined)).toBe(sessionRpeLoad(60, 5))
+		expect(sessionRpeLoad(0, 8)).toBeNull()
+	})
+
+	it('counts estimated sessions in fitness, even with no heart-rate data at all', () => {
+		const est = [30, 20, 10, 2].map(d => ({ day: daysAgo(d), load: 100 }))
+		const l = trainingLoad([], null, REST_HR, 60, TODAY, est)!
+		expect(l.sessions).toBe(4)
+		expect(l.estimated).toBe(4)
+		expect(l.fitness).toBeGreaterThan(0)
+	})
+
+	it('adds estimated sessions on top of heart-rate ones', () => {
+		const acts = [20, 10].map(d => run({ days: d, hr: hrAt(0.7) }))
+		const hrOnly = trainingLoad(acts, MAX_HR, REST_HR, 60, TODAY)!
+		const both = trainingLoad(acts, MAX_HR, REST_HR, 60, TODAY, [{ day: daysAgo(5), load: 120 }])!
+		expect(both.sessions).toBe(3)
+		expect(both.fitness).toBeGreaterThan(hrOnly.fitness)
 	})
 })
 

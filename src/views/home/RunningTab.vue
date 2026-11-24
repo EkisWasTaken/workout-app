@@ -7,7 +7,7 @@
  *
  *   1. the metrics that move from ordinary training
  *   2. aerobic pace over time — every steady run, rescaled to one heart rate
- *   3. fitness & form — the load model, which moves every single day
+ *   3. (fitness & form is cross-sport, so it lives on its own Fitness tab)
  *   4. volume and the ramp guardrail
  *   5. rolling bests — PBs found inside training runs, no race required
  *   6. heart-rate zones, when a monitor is worn
@@ -24,9 +24,9 @@ import TimeSeriesChart, { type ChartSeries, type GoalLine } from '@/components/c
 import WeeklyBarsChart from '@/components/charts/WeeklyBarsChart.vue'
 import StackedShareChart from '@/components/charts/StackedShareChart.vue'
 import RouteHeatmap from '@/components/RouteHeatmap.vue'
-import { WalkOutline, TrophyOutline, WarningOutline, TrendingUpOutline, PulseOutline } from '@vicons/ionicons5'
+import { WalkOutline, TrophyOutline, WarningOutline, PulseOutline } from '@vicons/ionicons5'
 import { PULSE_ZONES, timeInZones } from '@/utils/analysis'
-import { bests, hrSettings, load, ramp, running, runKmByWeek, runSessions, activities, today } from '@/stats'
+import { bests, hrSettings, ramp, running, runKmByWeek, runSessions, activities, today } from '@/stats'
 import {
 	weekWindows, actDate, actSport, aerobicPacePoints, rollingMedianLine, rollingWeeklyAverage,
 	referenceHR, REF_HRR, periods, inPeriod, median,
@@ -158,15 +158,6 @@ const vdotHasData = computed(() => vdotSamples.value.length >= 3)
 
 const t = (d: string) => parseISO(d).getTime()
 
-const loadSeries = computed<ChartSeries[]>(() => {
-	const s = load.value?.series ?? []
-	return [
-		{ key: 'fitness', label: 'Fitness', kind: 'line', color: 'var(--primary-color)', width: 2.5, points: s.map(p => ({ x: t(p.date), y: p.fitness })) },
-		{ key: 'fatigue', label: 'Fatigue', kind: 'line', color: 'var(--warning-color)', width: 1.5, dash: [4, 4], points: s.map(p => ({ x: t(p.date), y: p.fatigue })) },
-		{ key: 'form', label: 'Form', kind: 'line', color: 'var(--text-muted)', width: 1.25, points: s.map(p => ({ x: t(p.date), y: p.form })) },
-	]
-})
-
 const volumeWeeks = computed(() => weekWindows(12, today.value))
 const volumeAverage = computed(() =>
 	rollingWeeklyAverage(runSessions.value, s => s.date, s => s.km, 12, today.value))
@@ -268,55 +259,6 @@ const vdotGoals = computed<GoalLine[]>(() =>
 				:icon="PulseOutline"
 				title="Needs runs with heart rate"
 				body="Import runs recorded with a heart rate monitor. Every steady run of 15 minutes or more adds a point, and the line shows whether you're getting faster for the same effort."
-			/>
-
-			<SectionHead
-				title="Fitness &amp; form"
-				note="training load — moves every day you train"
-			/>
-			<section v-if="load" class="stat-panel stat-card">
-				<div class="stat-head">
-					<h3>Load</h3>
-					<div class="stat-badges">
-						<span class="stat-badge"><span class="b-lbl">Fitness</span><span class="mono">{{ Math.round(load.fitness) }}</span></span>
-						<span class="stat-badge"><span class="b-lbl">Fatigue</span><span class="mono">{{ Math.round(load.fatigue) }}</span></span>
-						<span class="stat-badge" :class="load.formLabel === 'fresh' ? 'good' : load.formLabel === 'neutral' ? '' : 'warn'">
-							<span class="b-lbl">Form</span><span class="mono">{{ Math.round(load.form) }}</span>
-						</span>
-					</div>
-				</div>
-				<!-- While fitness is still filling up from zero it rises whatever you do,
-				     so a "fitter" badge would be flattery; it appears once it means something. -->
-				<TimeSeriesChart
-					:series="loadSeries"
-					:y-format="(v: number) => String(Math.round(v))"
-					:progress="load.warmingUp ? null : { series: 'fitness', better: 'up', words: ['fitter', 'less fit'], format: (d: number) => `${Math.round(d)} points`, flat: 2 }"
-					date-format="EEE d MMM"
-				/>
-				<div v-if="load.warmingUp" class="stat-banner info">
-					<span>
-						Fitness starts from zero at your first recording and takes about six weeks to settle, so
-						for now it rises whatever you do. Read the trend once you have two months of history.
-					</span>
-				</div>
-				<p class="stat-note">
-					Built from {{ load.sessions }} recording{{ load.sessions === 1 ? '' : 's' }} with heart
-					rate; sessions without one add no load.
-					Fitness is the training you've banked over six weeks; fatigue is the last week of it.
-					Form is what's left over.
-					<template v-if="load.formLabel === 'fresh'">You're rested — a good week to test yourself.</template>
-					<template v-else-if="load.formLabel === 'neutral'">You're balanced: training enough to build, recovered enough to absorb it.</template>
-					<template v-else-if="load.formLabel === 'building'">You're carrying real fatigue. That's how fitness is built, but don't hold it forever.</template>
-					<template v-else>Fatigue is running well ahead of fitness. Take an easy few days.</template>
-				</p>
-			</section>
-			<EmptyState
-				v-else
-				:icon="TrendingUpOutline"
-				title="Training load needs heart rate"
-				body="Record runs with a heart rate monitor and set your max HR in Profile, and this becomes the number that moves every single day you train."
-				action-label="Open Profile"
-				action-to="/profile"
 			/>
 
 			<SectionHead title="Volume" note="last 12 weeks" />

@@ -34,6 +34,7 @@ import { activityAvgHR, estimateBikePower, fitnessSeries, gradeAdjustedPace, rel
 import { gymSplit } from './workouts'
 import { fmtPace } from './vdot'
 import type { Workout } from '@/types'
+import type { Sex } from './energy'
 
 // ─── the shape every headline number takes ────────────────────────────────────
 
@@ -774,18 +775,49 @@ export interface TrainingLoad {
 	 * then it rises whatever you do — which must not be sold as progress.
 	 */
 	warmingUp: boolean
-	/** How many recordings with heart rate fed it. */
+	/** How many sessions fed it, all sports. */
 	sessions: number
+	/** Of those, how many were estimated from duration × effort rating (no heart rate). */
+	estimated: number
+}
+
+/** A session with no heart-rate recording, given a load from its effort rating. */
+export interface EstimatedLoad {
+	day: string   // yyyy-MM-dd
+	load: number
+}
+
+/**
+ * Session-RPE → TRIMP points. Foster's session RPE (minutes × 0–10 rating) is
+ * the standard load measure for lifting, where heart rate badly understates the
+ * work. Banister TRIMP runs about 0.36 points per RPE-minute across the range
+ * (60 min easy, RPE 3 ≈ 73 TRIMP; 60 min threshold, RPE 7 ≈ 150), so this
+ * puts both on one scale and a gym day weighs in next to a run.
+ */
+export const SRPE_TO_TRIMP = 0.36
+
+/** Used when a finished session was never given an effort rating: "moderate". */
+export const DEFAULT_RPE = 5
+
+/** Load for `minutes` of training at effort `rpe` (0–10), in TRIMP points. */
+export function sessionRpeLoad(minutes: number, rpe: number | null | undefined): number | null {
+	if (!(minutes > 0)) return null
+	const r = rpe != null && rpe > 0 ? Math.min(10, rpe) : DEFAULT_RPE
+	return Math.round(minutes * r * SRPE_TO_TRIMP)
 }
 
 /** Days of history before the 42-day fitness average means anything. */
 export const LOAD_WARMUP_DAYS = 42
 
 /**
- * Fitness, fatigue and form from heart-rate training load.
+ * Fitness, fatigue and form from training load, across every sport.
  *
  * Fitness is a 42-day weighted average of daily effort, fatigue a 7-day one,
  * and form the difference. Unlike VDOT this moves every day you train.
+ *
+ * Recordings with heart rate are scored by TRIMP. `estimated` carries the rest —
+ * lifting and hand-logged sessions — scored by session RPE on the same scale;
+ * the caller must leave out any session already covered by a recording.
  */
 export function trainingLoad(
 	activities: Act[],
@@ -793,18 +825,28 @@ export function trainingLoad(
 	restHR: number,
 	days = 120,
 	today = new Date(),
+	estimated: EstimatedLoad[] = [],
+	sex: Sex | null = null,
 ): TrainingLoad | null {
-	if (!maxHR || maxHR < 140) return null
+	const hasHR = !!maxHR && maxHR >= 140
 
 	const efforts: Record<string, number> = {}
 	let sessions = 0
-	for (const a of activities) {
-		const load = relativeEffort(a, maxHR, restHR)
-		if (!load) continue
-		const key = actDay(a)
-		if (parseISO(key) > today) continue
+	let estimatedCount = 0
+	const add = (key: string, load: number) => {
+		if (parseISO(key) > today) return false
 		efforts[key] = (efforts[key] || 0) + load
 		sessions++
+		return true
+	}
+	if (hasHR) {
+		for (const a of activities) {
+			const load = relativeEffort(a, maxHR!, restHR, sex)
+			if (load) add(actDay(a), load)
+		}
+	}
+	for (const e of estimated) {
+		if (e.load > 0 && add(e.day, e.load)) estimatedCount++
 	}
 	if (!Object.keys(efforts).length) return null
 
@@ -823,7 +865,7 @@ export function trainingLoad(
 	const formLabel: TrainingLoad['formLabel'] =
 		form > 5 ? 'fresh' : form >= -10 ? 'neutral' : form >= -25 ? 'building' : 'strained'
 
-	return { series, fitness: last.fitness, fatigue: last.fatigue, form, fitnessPrev, formLabel, warmingUp, sessions }
+	return { series, fitness: last.fitness, fatigue: last.fatigue, form, fitnessPrev, formLabel, warmingUp, sessions, estimated: estimatedCount }
 }
 
 // ─── gym ──────────────────────────────────────────────────────────────────────

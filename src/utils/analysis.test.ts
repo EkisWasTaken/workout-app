@@ -107,6 +107,14 @@ describe('relativeEffort', () => {
 		expect(fromAverage).toBe(expected)
 	})
 
+	it('uses Banister female constants when the profile says so', () => {
+		const r = (150 - REST_HR) / (MAX_HR - REST_HR)
+		const female = Math.round(30 * r * 0.86 * Math.exp(1.67 * r))
+		const act = { average_heartrate: 150, moving_time: 1800 }
+		expect(relativeEffort(act, MAX_HR, REST_HR, 'female')).toBe(female)
+		expect(relativeEffort(act, MAX_HR, REST_HR, null)).toBe(relativeEffort(act, MAX_HR, REST_HR, 'male'))
+	})
+
 	it('weights hard intervals more than the same average HR', () => {
 		// Half at 120, half at 180 (avg 150) must beat steady 150 — TRIMP is convex in HR.
 		const secs = 1800

@@ -23,7 +23,8 @@ import { observedMaxHR, relativeEffort } from './utils/analysis'
 import { isDistanceSport, type SportType } from './utils/workouts'
 import {
 	actDate, bestEffortProgress, bikeProgress, bodyProgress, gymProgress,
-	runningProgress, trainingLoad, volumeRamp, weeklyTotals, type Act, type DistanceSession,
+	runningProgress, sessionRpeLoad, trainingLoad, volumeRamp, weeklyTotals,
+	type Act, type DistanceSession, type EstimatedLoad,
 } from './utils/progress'
 import type { DailyWeight, RaceGoal, Workout } from './types'
 
@@ -207,8 +208,32 @@ export const currentWeightKg = computed<number | null>(() => {
 	return latest?.weight > 0 ? latest.weight : null
 })
 
+/**
+ * Finished sessions with no heart-rate load of their own — lifting, and
+ * anything logged by hand or recorded without a strap — scored by session RPE.
+ * A session whose recording has heart rate is left out: the recording already
+ * counts it, and counting both would double the day.
+ */
+const DEFAULT_GYM_MINUTES = 60
+
+export const estimatedLoads = computed<EstimatedLoad[]>(() => {
+	const { maxHR, restHR } = hrSettings.value
+	const out: EstimatedLoad[] = []
+	for (const w of completed.value) {
+		const a = resolveActivity(w, activityIndex.value)
+		if (a && maxHR && relativeEffort(a, maxHR, restHR, settings.sex) !== null) continue
+		// An untimed lift still happened; an hour is the template default.
+		const minutes = w.actualDuration || (a?.moving_time ? a.moving_time / 60 : 0) || w.duration
+			|| (sportOf(w) === 'gym' ? DEFAULT_GYM_MINUTES : 0)
+		const load = sessionRpeLoad(minutes, w.rpe)
+		if (load) out.push({ day: w.date.slice(0, 10), load })
+	}
+	return out
+})
+
 export const load = computed(() =>
-	trainingLoad(activities.value, hrSettings.value.maxHR, hrSettings.value.restHR, 120, today.value))
+	trainingLoad(activities.value, hrSettings.value.maxHR, hrSettings.value.restHR, 120, today.value,
+		estimatedLoads.value, settings.sex))
 
 export const bests = computed(() => bestEffortProgress(activities.value, 90, today.value))
 
@@ -223,11 +248,12 @@ export const ramp = computed(() => volumeRamp(runSessions.value, today.value))
  */
 export const effortPoints = computed(() => {
 	const { maxHR, restHR } = hrSettings.value
-	if (!maxHR) return []
-	return activities.value.flatMap(a => {
-		const effort = relativeEffort(a, maxHR, restHR)
+	const recorded = maxHR ? activities.value.flatMap(a => {
+		const effort = relativeEffort(a, maxHR, restHR, settings.sex)
 		return effort === null ? [] : [{ date: actDate(a), effort }]
-	})
+	}) : []
+	// Same sessions, same scale as the fitness chart, so the two can't disagree.
+	return [...recorded, ...estimatedLoads.value.map(e => ({ date: parseISO(e.day), effort: e.load }))]
 })
 
 // ─── which tabs to show ───────────────────────────────────────────────────────

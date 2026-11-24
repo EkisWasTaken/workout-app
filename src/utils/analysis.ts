@@ -1,5 +1,6 @@
 import { addDays, format, parseISO, startOfDay } from 'date-fns'
 import type { ActivityStreams } from '@/types'
+import type { Sex } from './energy'
 import { cleanHeartrate, summariseHeartrate, HR_MAX, HR_MIN } from './hrStream'
 
 /**
@@ -152,13 +153,24 @@ export function timeInZones(activity: any, maxHR: number, restHR: number): numbe
 }
 
 /**
+ * Banister's weighting constants. Blood lactate climbs differently with heart
+ * rate in men and women, so the published model has a pair for each; with no
+ * sex on the profile we use the male pair, which is what the model defaults to.
+ */
+const TRIMP_COEFF: Record<Sex, { a: number; b: number }> = {
+	male: { a: 0.64, b: 1.92 },
+	female: { a: 0.86, b: 1.67 },
+}
+
+/**
  * Relative Effort — Banister TRIMP. Stream-based when possible so hard
  * intervals count more than the same time at the session's average HR.
  */
-export function relativeEffort(activity: any, maxHR: number, restHR: number): number | null {
+export function relativeEffort(activity: any, maxHR: number, restHR: number, sex: Sex | null = null): number | null {
+	const { a, b } = TRIMP_COEFF[sex ?? 'male']
 	const trimp = (minutes: number, hr: number) => {
 		const r = hrReserveFrac(hr, maxHR, restHR)
-		return minutes * r * 0.64 * Math.exp(1.92 * r)
+		return minutes * r * a * Math.exp(b * r)
 	}
 
 	const hrStream = repairedHrStream(activity)
