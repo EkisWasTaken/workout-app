@@ -14,6 +14,7 @@
  *   7. race readiness (VDOT, goal tracker, projection) — folded away, because
  *      it only moves when you race and can't answer "did this week count?"
  */
+import HowItWorks from '@/components/stats/HowItWorks.vue'
 import { computed, ref } from 'vue'
 import { NIcon } from 'naive-ui'
 import { parseISO } from 'date-fns'
@@ -221,6 +222,61 @@ const vdotGoals = computed<GoalLine[]>(() =>
 		/>
 
 		<template v-else>
+			<SectionHead title="Volume" note="last 12 weeks" />
+			<section class="stat-panel stat-card">
+				<div class="stat-head"><h3>Weekly distance</h3></div>
+				<WeeklyBarsChart
+					:labels="volumeWeeks.map(w => w.label)"
+					:totals="runKmByWeek"
+					:average="volumeAverage"
+					:color="RUN"
+					unit="km"
+				/>
+				<p class="stat-note">{{ ramp.message }}</p>
+			</section>
+
+			<SectionHead
+				title="Aerobic pace"
+				:note="refBpm ? `every steady run, rescaled to ${refBpm} bpm` : 'pace for the same heart rate'"
+			/>
+			<section v-if="pacePoints.length >= 2" class="stat-panel stat-card">
+				<div class="stat-head">
+					<h3>Pace at {{ refBpm }} bpm</h3>
+					<span
+						v-if="vo2Current"
+						class="stat-badge"
+						title="Estimated from the same pace and heart-rate model — read it as a trend, not a lab result"
+					>
+						<span class="b-lbl">VO₂max est.</span>
+						<span class="mono">{{ vo2Current }}</span>
+						<span class="b-lbl">{{ vo2Band(vo2Current) }}</span>
+					</span>
+				</div>
+				<TimeSeriesChart
+					:series="paceSeries"
+					:y-format="fmtPaceTick"
+					:y-label="`min/km at ${refBpm} bpm`"
+					:progress="{ series: 'median', better: 'down', words: ['faster', 'slower'], format: (d: number) => `${Math.round(d)} s/km`, flat: 2 }"
+					reverse-y
+					date-format="EEE d MMM yyyy"
+				/>
+				<HowItWorks>
+					<p>
+						Each dot is a steady run of 15+ minutes, its pace rescaled to what it would have been at
+						{{ refBpm }} bpm — so an easy jog and a steadier long run land on the same scale. The line is
+						the median of the 28 days up to each point, and it rising means you're faster for the same
+						effort. Hard sessions and very short runs are left out.
+					</p>
+				</HowItWorks>
+			</section>
+			<EmptyState
+				v-else
+				bare
+				:icon="PulseOutline"
+				title="Needs runs with heart rate"
+				body="Import runs recorded with a heart rate monitor. Every steady run of 15 minutes or more adds a point, and the line shows whether you're getting faster for the same effort."
+			/>
+
 			<template v-if="habits.easy.of || habits.long.of">
 				<SectionHead title="Habits" note="last 4 weeks" />
 				<section class="habit-grid">
@@ -258,59 +314,6 @@ const vdotGoals = computed<GoalLine[]>(() =>
 				<span>{{ ramp.message }}</span>
 			</div>
 
-			<SectionHead
-				title="Aerobic pace"
-				:note="refBpm ? `every steady run, rescaled to ${refBpm} bpm` : 'pace for the same heart rate'"
-			/>
-			<section v-if="pacePoints.length >= 2" class="stat-panel stat-card">
-				<div class="stat-head">
-					<h3>Pace at {{ refBpm }} bpm</h3>
-					<span
-						v-if="vo2Current"
-						class="stat-badge"
-						title="Estimated from the same pace and heart-rate model — read it as a trend, not a lab result"
-					>
-						<span class="b-lbl">VO₂max est.</span>
-						<span class="mono">{{ vo2Current }}</span>
-						<span class="b-lbl">{{ vo2Band(vo2Current) }}</span>
-					</span>
-				</div>
-				<TimeSeriesChart
-					:series="paceSeries"
-					:y-format="fmtPaceTick"
-					:y-label="`min/km at ${refBpm} bpm`"
-					:progress="{ series: 'median', better: 'down', words: ['faster', 'slower'], format: (d: number) => `${Math.round(d)} s/km`, flat: 2 }"
-					reverse-y
-					date-format="EEE d MMM yyyy"
-				/>
-				<p class="stat-note">
-					Each dot is a steady run of 15+ minutes, its pace rescaled to what it would have been at
-					{{ refBpm }} bpm — so an easy jog and a steadier long run land on the same scale. The line is
-					the median of the 28 days up to each point, and it rising means you're faster for the same
-					effort. Hard sessions and very short runs are left out.
-				</p>
-			</section>
-			<EmptyState
-				v-else
-				bare
-				:icon="PulseOutline"
-				title="Needs runs with heart rate"
-				body="Import runs recorded with a heart rate monitor. Every steady run of 15 minutes or more adds a point, and the line shows whether you're getting faster for the same effort."
-			/>
-
-			<SectionHead title="Volume" note="last 12 weeks" />
-			<section class="stat-panel stat-card">
-				<div class="stat-head"><h3>Weekly distance</h3></div>
-				<WeeklyBarsChart
-					:labels="volumeWeeks.map(w => w.label)"
-					:totals="runKmByWeek"
-					:average="volumeAverage"
-					:color="RUN"
-					unit="km"
-				/>
-				<p class="stat-note">{{ ramp.message }}</p>
-			</section>
-
 			<SectionHead title="Best efforts" note="fastest inside any run — no race needed" />
 			<section v-if="bestRows.length" class="best-grid">
 				<div v-for="b in bestRows" :key="b.name" class="stat-panel best-card" :class="{ pb: b.freshPB }">
@@ -341,11 +344,13 @@ const vdotGoals = computed<GoalLine[]>(() =>
 						:values="zoneWeeks.map(w => w.pct)"
 						:period-note="zoneNote"
 					/>
-					<p class="stat-note">
-						Most weeks should be dominated by the easy zones. If Z3 is your biggest band week
-						after week, you're training in the middle ground that's too hard to recover from
-						and too easy to drive adaptation.
-					</p>
+					<HowItWorks>
+						<p>
+							Most weeks should be dominated by the easy zones. If Z3 is your biggest band week
+							after week, you're training in the middle ground that's too hard to recover from
+							and too easy to drive adaptation.
+						</p>
+					</HowItWorks>
 				</section>
 			</template>
 
@@ -353,12 +358,14 @@ const vdotGoals = computed<GoalLine[]>(() =>
 				<SectionHead title="Where you run" note="routes grouped by where they start" />
 				<section>
 					<RouteHeatmap :activities="mappedRuns" />
-					<p class="stat-note">
-						Colour is how many separate runs have covered each stretch of ground, cold to warm —
-						so the road you do every week stands out from the one you did once. The map opens on
-						wherever you run most; the chips jump between the other towns and countries you've
-						recorded in. Only runs imported from a watch carry GPS — hand-logged sessions aren't here.
-					</p>
+					<HowItWorks>
+						<p>
+							Colour is how many separate runs have covered each stretch of ground, cold to warm —
+							so the road you do every week stands out from the one you did once. The map opens on
+							wherever you run most; the chips jump between the other towns and countries you've
+							recorded in. Only runs imported from a watch carry GPS — hand-logged sessions aren't here.
+						</p>
+					</HowItWorks>
 				</section>
 			</template>
 
@@ -390,11 +397,13 @@ const vdotGoals = computed<GoalLine[]>(() =>
 						<span v-if="e.deltaLabel" class="equiv-delta" :class="e.ahead ? 'good' : 'off'">{{ e.deltaLabel }}</span>
 					</div>
 				</div>
-				<p class="stat-note">
-					VDOT answers "what could I race today". It's a trailing best, so it only moves when
-					you race or run something genuinely hard — that's why it's down here and not at the
-					top. The metrics above are the ones that respond to a normal training week.
-				</p>
+				<HowItWorks>
+					<p>
+						VDOT answers "what could I race today". It's a trailing best, so it only moves when
+						you race or run something genuinely hard — that's why it's down here and not at the
+						top. The metrics above are the ones that respond to a normal training week.
+					</p>
+				</HowItWorks>
 			</section>
 			<EmptyState
 				v-else

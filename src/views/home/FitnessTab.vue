@@ -13,6 +13,7 @@ import { parseISO } from 'date-fns'
 import { TrendingUpOutline } from '@vicons/ionicons5'
 import EmptyState from '@/components/stats/EmptyState.vue'
 import SectionHead from '@/components/stats/SectionHead.vue'
+import HowItWorks from '@/components/stats/HowItWorks.vue'
 import TimeSeriesChart, { type ChartSeries } from '@/components/charts/TimeSeriesChart.vue'
 import { load, loaded } from '@/stats'
 
@@ -83,9 +84,8 @@ const sourceNote = computed(() => {
 			action-to="/schedule"
 		/>
 
-		<template v-if="load">
-			<SectionHead title="How it's worked out" />
-			<section class="stat-panel stat-card explain">
+		<HowItWorks v-if="load">
+			<div class="explain">
 				<dl>
 					<div>
 						<dt>Fitness</dt>
@@ -107,13 +107,13 @@ const sourceNote = computed(() => {
 						as moderate (5/10), and gym sessions with no duration as an hour.
 					</template>
 				</p>
-			</section>
-		</template>
+			</div>
+		</HowItWorks>
 	</div>
 </template>
 
 <style scoped>
-.explain dl { display: grid; gap: 14px; margin: 0 0 4px; }
+.explain dl { display: grid; gap: 14px; margin: 8px 0 4px; }
 @media (min-width: 900px) { .explain dl { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .explain dt { font-weight: 600; color: var(--text-color); font-size: 0.9rem; margin-bottom: 4px; }
 .explain dd { margin: 0; color: var(--text-secondary); font-size: 0.86rem; line-height: 1.5; }

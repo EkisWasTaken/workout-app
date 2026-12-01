@@ -7,6 +7,7 @@
  * the last four weeks. The chart uses a real time axis: the old one spaced
  * weigh-ins evenly, so a three-week gap looked like a day.
  */
+import HowItWorks from '@/components/stats/HowItWorks.vue'
 import { computed, onMounted } from 'vue'
 import { NIcon } from 'naive-ui'
 import { BodyOutline, CameraOutline, ChevronForwardOutline } from '@vicons/ionicons5'
@@ -111,6 +112,21 @@ const goalDate = computed(() =>
 		/>
 
 		<template v-else>
+			<SectionHead title="Trend" note="every weigh-in, and the trend through them" />
+			<section class="stat-panel stat-card">
+				<div class="stat-head">
+					<h3>Body weight</h3>
+					<span class="hint">{{ dailyWeights.length }} weigh-in{{ dailyWeights.length === 1 ? '' : 's' }}</span>
+				</div>
+				<TimeSeriesChart :series="weightSeries" :goals="weightGoals" :y-format="kg" y-label="kg" :progress="weightProgress" />
+				<HowItWorks>
+					<p>
+						The dots are individual weigh-ins and the line is your trend weight — a moving average that
+						accounts for the days between readings, so it means the same whether you weigh in daily or
+						twice a week. Judge progress from the line; a heavy dot after a salty dinner isn't a setback.
+					</p>
+				</HowItWorks>
+			</section>
 			<SectionHead title="Progress" note="trend weight, today vs 28 days ago" />
 			<section class="metric-grid">
 				<MetricCard v-for="m in body.metrics" :key="m.key" :metric="m" />
@@ -135,19 +151,6 @@ const goalDate = computed(() =>
 				</div>
 			</section>
 
-			<SectionHead title="Trend" note="every weigh-in, and the trend through them" />
-			<section class="stat-panel stat-card">
-				<div class="stat-head">
-					<h3>Body weight</h3>
-					<span class="hint">{{ dailyWeights.length }} weigh-in{{ dailyWeights.length === 1 ? '' : 's' }}</span>
-				</div>
-				<TimeSeriesChart :series="weightSeries" :goals="weightGoals" :y-format="kg" y-label="kg" :progress="weightProgress" />
-				<p class="stat-note">
-					The dots are individual weigh-ins and the line is your trend weight — a moving average that
-					accounts for the days between readings, so it means the same whether you weigh in daily or
-					twice a week. Judge progress from the line; a heavy dot after a salty dinner isn't a setback.
-				</p>
-			</section>
 		</template>
 
 		<!-- Photos stand on their own: plenty of people take them without ever weighing in.

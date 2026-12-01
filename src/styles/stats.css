@@ -33,6 +33,15 @@
 	padding: 20px 22px 22px;
 }
 
+/* On a phone the numbers sit two up, without their sentences, so a graph is
+   never more than a swipe away. */
+@media (max-width: 560px) {
+	.stat-card { padding: 14px 14px 16px; }
+	.stat-tab .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+	.stat-tab .metric-grid .mc-note, .stat-tab .metric-grid .mc-basis { display: none; }
+	.stat-tab .metric-grid .mc-value { font-size: 1.25rem; }
+}
+
 .stat-head {
 	display: flex;
 	align-items: center;

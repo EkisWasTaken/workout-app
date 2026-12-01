@@ -62,6 +62,16 @@ html[data-theme] {
 	--vis-dark-stacked-bar-stroke-color: transparent;
 }
 
+/* Charts draw themselves in once, when a tab opens: lines left to right, bars
+   from the floor. Pure CSS, so data updates never replay it. */
+.vc-draw { animation: vc-draw 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+.vc-rise { animation: vc-rise 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+@keyframes vc-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes vc-rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) { .vc-draw, .vc-rise { animation: none; } }
+/* A finger has to be able to scroll the page past a chart. */
+.ts-chart, .wb-chart { touch-action: pan-y; }
+
 /* Tooltip body, rendered from chartTooltip() in charts.ts. */
 .vc-tip { font-size: 0.82rem; line-height: 1.5; min-width: 150px; }
 .vc-tip-title { font-weight: 600; color: var(--text-color); margin-bottom: 4px; }

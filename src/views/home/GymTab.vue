@@ -8,6 +8,7 @@
  * answers "am I lifting more than I was", so it leads, with volume and
  * consistency behind it.
  */
+import HowItWorks from '@/components/stats/HowItWorks.vue'
 import { computed } from 'vue'
 import { BarbellOutline } from '@vicons/ionicons5'
 import MetricCard from '@/components/stats/MetricCard.vue'
@@ -83,6 +84,25 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 				</p>
 			</section>
 
+			<SectionHead title="Volume" note="last 12 weeks" />
+			<section class="stat-panel stat-card">
+				<div class="stat-head"><h3>Weekly tonnage</h3><span class="hint">total load moved</span></div>
+				<WeeklyBarsChart
+					:labels="weeks.map(w => w.label)"
+					:totals="weeklyTonnes"
+					:average="rollingTonnes"
+					color="var(--color-gym-primary)"
+					unit="t"
+					:dp="2"
+				/>
+				<HowItWorks>
+					<p>
+						Total load rises when you train more often as well as when you train harder — read it
+						next to "load per session" above to tell the two apart.
+					</p>
+				</HowItWorks>
+			</section>
+
 			<SectionHead title="Lifts" note="estimated one-rep max from your logged sets" />
 			<section class="stat-panel stat-card">
 				<table v-if="lifts.length" class="lift-table">
@@ -120,23 +140,6 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 					metrics above start working.
 				</span>
 			</div>
-
-			<SectionHead title="Volume" note="last 12 weeks" />
-			<section class="stat-panel stat-card">
-				<div class="stat-head"><h3>Weekly tonnage</h3><span class="hint">total load moved</span></div>
-				<WeeklyBarsChart
-					:labels="weeks.map(w => w.label)"
-					:totals="weeklyTonnes"
-					:average="rollingTonnes"
-					color="var(--color-gym-primary)"
-					unit="t"
-					:dp="2"
-				/>
-				<p class="stat-note">
-					Total load rises when you train more often as well as when you train harder — read it
-					next to "load per session" above to tell the two apart.
-				</p>
-			</section>
 
 			<template v-if="gym.splits.length">
 				<SectionHead title="By split" note="median load per session, and which way it's going" />

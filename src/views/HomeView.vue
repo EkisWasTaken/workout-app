@@ -32,6 +32,12 @@ const BodyTab = defineAsyncComponent(() => import('./home/BodyTab.vue'))
 const DonutChart = defineAsyncComponent(() => import('@/components/charts/DonutChart.vue'))
 import EmptyState from '@/components/stats/EmptyState.vue'
 import RacePlanCard from '@/components/RacePlanCard.vue'
+import WeekChecklist from '@/components/home/WeekChecklist.vue'
+import WeekTiles, { type WeekTile } from '@/components/home/WeekTiles.vue'
+const GoalClimb = defineAsyncComponent(() => import('@/components/home/GoalClimb.vue'))
+import { checkOffUpdate } from '@/utils/home'
+import { weeklySets } from '@/utils/gym'
+import { useGymTemplates } from '@/gymTemplates'
 import SectionHead from '@/components/stats/SectionHead.vue'
 import Skeleton from '@/components/Skeleton.vue'
 import { db } from '@/db'
@@ -49,6 +55,7 @@ import {
 	raceGoals, recordedOf, hillOf, ramp, recentActivities, sportOf, sportTabs, syncClock, today, workouts,
 } from '@/stats'
 import { weekReview } from '@/utils/weekReview'
+import { endOfDay } from 'date-fns'
 import { useFuelPlan } from '@/fuel'
 import FuelDayCard from '@/components/FuelDayCard.vue'
 import WeekFuelReview from '@/components/WeekFuelReview.vue'
@@ -289,6 +296,30 @@ async function completeToday(w: Workout, kg?: number | null) {
 	}
 }
 
+/** The circle beside a session: done, not done, or done early. */
+async function toggleDone(w: Workout) {
+	if (busyId.value !== null) return
+	busyId.value = w.id
+	busyKind.value = 'complete'
+	const update = checkOffUpdate(w, todayStr.value)
+	// Show the tick at once; the save and the refetch catch up behind it.
+	const before = workouts.value
+	workouts.value = before.map(x => (x.id === w.id ? { ...x, ...update } : x))
+	try {
+		await db.completeWorkout(update)
+		if (update.date) message.success(`Nice. ${w.name} moved to today and ticked off.`)
+		else if (update.isCompleted) message.success(`${w.name} ticked off.`)
+		await reload().catch(e => console.warn('Saved, but could not refresh', e))
+	} catch (e) {
+		workouts.value = before
+		console.error('Failed to toggle workout', e)
+		message.error("Couldn't save that. Check your connection and try again.")
+	} finally {
+		busyId.value = null
+		busyKind.value = null
+	}
+}
+
 const canAttach = (w: Workout) => isDistanceSport(sportOf(w))
 
 function pickFit(w: Workout) {
@@ -349,26 +380,6 @@ const sessionSteps = (w: Workout) => {
 }
 
 // ─── this week ────────────────────────────────────────────────────────────────
-
-const weekDays = computed(() =>
-	Array.from({ length: 7 }, (_, i) => {
-		const d = addDays(weekStart.value, i)
-		const ds = format(d, 'yyyy-MM-dd')
-		return {
-			key: ds,
-			name: format(d, 'EEEEE'),
-			isToday: ds === todayStr.value,
-			workouts: workouts.value.filter(w => w.date === ds),
-		}
-	}))
-
-const chipLabel = (w: Workout) => {
-	const t = sportOf(w)
-	const km = kmOf(w)
-	if (isDistanceSport(t) && km) return `${fmt(km)}k`
-	// Full words: "oth" and "gym" in lower case read like typos.
-	return SPORT_LABELS[t]
-}
 
 const weekSessions = computed(() => {
 	const planned = workouts.value.filter(w =>
@@ -437,15 +448,50 @@ const fuel = useFuelPlan({
 	today,
 })
 
-/** Where this week's effort sits inside the usual band, as a 0–100 position. */
-const effortBarPct = computed(() => {
+const { templates: gymTemplates, rows: gymRows } = useGymTemplates()
+
+/** Four numbers for the week, each opening the tab that explains it. */
+const weekTiles = computed<WeekTile[]>(() => {
+	const week = workouts.value.filter(w =>
+		isWithinInterval(parseISO(w.date), { start: weekStart.value, end: endOfDay(weekEnd.value) }))
+	const gymWeek = week.filter(w => sportOf(w) === 'gym')
+	const gymDone = gymWeek.filter(w => w.isCompleted === 1)
+	const sets = Object.values(weeklySets(gymDone, gymTemplates.value, gymRows.value)).reduce((a, b) => a + b, 0)
 	const r = review.value
-	if (!r.effortRange) return null
-	const [lo, hi] = r.effortRange
-	// The band occupies the middle half of the track, so "below" and "above"
-	// both have somewhere to show.
-	const span = hi - lo || 1
-	return Math.max(0, Math.min(100, 25 + ((r.effort - lo) / span) * 50))
+	const share = (done: number, of: number) => (of > 0 ? (done / of) * 100 : null)
+	const weighed = [...dailyWeights.value].sort((a, b) => a.date.localeCompare(b.date))
+	const first = weighed[0]?.weight, last = weighed[weighed.length - 1]
+	const goal = settings.goalWeight
+	const left = goal !== null && last ? Math.round((last.weight - goal) * 10) / 10 : null
+	const age = last ? differenceInCalendarDays(today.value, parseISO(last.date)) : null
+	const out: WeekTile[] = [
+		{
+			key: 'run', label: 'Running', tab: 'running', color: 'var(--color-running-primary)',
+			value: `${fmt(r.completed.km)} km`, note: r.planned.km ? `of ${fmt(r.planned.km)} km planned` : 'nothing planned',
+			pct: share(r.completed.km, r.planned.km),
+		},
+		{
+			key: 'gym', label: 'Gym', tab: 'gym', color: 'var(--color-gym-primary)',
+			value: `${gymDone.length} of ${gymWeek.length}`, note: `sessions, ${sets} sets done`,
+			pct: share(gymDone.length, gymWeek.length),
+		},
+		{
+			key: 'all', label: 'Week', tab: 'fitness', color: 'var(--primary-color)',
+			value: `${weekSessions.value.done} of ${weekSessions.value.planned}`,
+			note: weekStreak.value > 0 ? `sessions, ${weekStreak.value}-week streak` : 'sessions',
+			pct: share(weekSessions.value.done, weekSessions.value.planned),
+		},
+	]
+	if (last) {
+		out.push({
+			key: 'body', label: 'Weight', tab: 'body', color: 'var(--color-bike-primary)',
+			value: `${last.weight} kg`,
+			note: age !== null && age > 14 ? `last weighed ${age} days ago` : left === null ? 'latest weigh-in'
+				: left > 0.05 ? `${left} kg to your goal` : 'at your goal',
+			pct: goal !== null && first > goal ? Math.max(0, ((first - last.weight) / (first - goal)) * 100) : null,
+		})
+	}
+	return out.filter(t => sportTabs.value.some(s => s.key === t.tab) || t.tab === 'fitness' || t.tab === 'body')
 })
 
 // ─── race hero ────────────────────────────────────────────────────────────────
@@ -566,6 +612,23 @@ onActivated(boot)
 onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 
 watch(tab, buildTodayCharts)
+
+/** Keeps the chosen tab in view in the scrolling bar, and its page starting at the top. */
+const tabbar = ref<HTMLElement | null>(null)
+watch([tab, tabs], () => {
+	const bar = tabbar.value
+	const active = bar?.querySelector<HTMLElement>('.active')
+	if (!bar || !active) return
+	// Instant: a smooth scroll is dropped if the page isn't painting yet.
+	bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2
+}, { immediate: true, flush: 'post' })
+watch(tab, () => {
+	const bar = tabbar.value
+	const page = bar?.closest('main')
+	if (!bar || !page) return
+	const stuckAt = bar.getBoundingClientRect().top - page.getBoundingClientRect().top
+	if (stuckAt <= 1) bar.nextElementSibling?.scrollIntoView({ block: 'start' })
+})
 watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 </script>
 
@@ -619,7 +682,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			</ol>
 		</section>
 
-		<nav class="tabbar" role="tablist">
+		<nav ref="tabbar" class="tabbar" role="tablist">
 			<button
 				v-for="t in tabs"
 				:key="t.key"
@@ -726,6 +789,16 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			</div>
 
 			<div v-else class="today-content">
+		<div v-if="recentPRs.length" class="pr-banner">
+			<span class="pr-banner-ico"><n-icon :component="TrophyOutline" /></span>
+			<span v-for="p in recentPRs" :key="p" class="pr-banner-chip">{{ p }}</span>
+		</div>
+
+		<!-- The goal and the week lead. On a phone today's session comes first. -->
+		<div class="overview">
+			<GoalClimb :today="todayStr" />
+			<WeekTiles :tiles="weekTiles" />
+		</div>
 			<!-- The day and its week on the left, the race they build towards on the
 			     right. Neither column is wide enough to earn a full row on a laptop. -->
 			<div class="board">
@@ -788,7 +861,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 									<input
 										:id="`load-${w.id}`"
 										v-model.number="loadKg"
-										type="number" min="0" step="5" inputmode="numeric"
+										type="number" min="0" step="any" inputmode="decimal"
 										:placeholder="w.isCompleted === 1 ? 'Not logged' : 'Optional'"
 										class="ts-load-input"
 										@keydown.esc="cancelLoadForm"
@@ -811,6 +884,15 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 								@click="startComplete(w)"
 							>
 								{{ busyId === w.id && busyKind === 'complete' ? 'Saving…' : 'Complete' }}
+							</button>
+							<button
+								v-if="w.isCompleted === 1 && loadFormId !== w.id"
+								class="ts-file"
+								:disabled="busyId !== null"
+								title="Mark as not done"
+								@click="toggleDone(w)"
+							>
+								<span class="ts-file-lbl">Undo</span>
 							</button>
 							<router-link
 								v-if="sportOf(w) === 'gym'"
@@ -871,53 +953,9 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 					<span class="week-count">{{ weekSessions.done }} of {{ weekSessions.planned }} done</span>
 					<router-link to="/schedule" class="text-link">Open schedule →</router-link>
 				</div>
-				<div class="week-review">
-					<div class="wr-stat">
-						<span class="wr-val mono">{{ review.completed.km }}<span class="wr-unit"> / {{ review.planned.km }} km</span></span>
-						<span class="wr-lbl">Distance</span>
-					</div>
-					<div class="wr-stat">
-						<span class="wr-val mono">{{ review.adherencePct ?? '—' }}<span v-if="review.adherencePct !== null" class="wr-unit">%</span></span>
-						<span class="wr-lbl">Sessions done so far</span>
-					</div>
-					<div class="wr-stat wr-effort">
-						<span class="wr-val mono">
-							{{ review.effort || '—' }}
-							<span v-if="review.effortRange" class="wr-unit">usual {{ review.effortRange[0] }}–{{ review.effortRange[1] }}</span>
-						</span>
-						<span class="wr-lbl">Effort this week</span>
-						<div v-if="effortBarPct !== null" class="wr-bar" :title="review.message">
-							<div class="wr-band"></div>
-							<div class="wr-marker" :class="review.effortVerdict" :style="{ left: effortBarPct + '%' }"></div>
-						</div>
-					</div>
-				</div>
-				<p class="wr-message">{{ review.message }}</p>
-
-				<div class="week-strip">
-					<router-link
-						v-for="day in weekDays"
-						:key="day.key"
-						to="/schedule"
-						class="day-col"
-						:class="{ today: day.isToday }"
-					>
-						<span class="day-name">{{ day.name }}</span>
-						<div class="day-box">
-							<template v-if="day.workouts.length">
-								<span
-									v-for="w in day.workouts"
-									:key="w.id"
-									class="day-chip"
-									:class="{ done: w.isCompleted === 1 }"
-									:style="{ '--c': sportColor(w) }"
-									:title="w.name"
-								>{{ chipLabel(w) }}<span v-if="w.isCompleted === 1"> ✓</span></span>
-							</template>
-							<span v-else class="day-empty">·</span>
-						</div>
-					</router-link>
-				</div>
+			<WeekChecklist :workouts="workouts" :week-start="weekStart" :today="todayStr" :sport-of="sportOf"
+				:km-of="kmOf" :busy-id="busyId" @toggle="toggleDone" />
+			<p class="wr-message">{{ review.message }}</p>
 			</section>
 
 			<!-- Last week, graded. Weight and training together, because a shallow
@@ -984,11 +1022,6 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 				<Skeleton v-for="i in 5" :key="'r' + i" height="0.85rem" :delay="i * 90" />
 			</section>
 			</div>
-			</div>
-
-			<div v-if="recentPRs.length" class="pr-banner">
-				<span class="pr-banner-ico"><n-icon :component="TrophyOutline" /></span>
-				<span v-for="p in recentPRs" :key="p" class="pr-banner-chip">{{ p }}</span>
 			</div>
 
 			<div v-if="ramp.verdict === 'sharp'" class="stat-banner warn">
@@ -1147,7 +1180,10 @@ a.ob-label:hover { text-decoration: underline; }
 .ob-alt:hover { color: var(--text-color); }
 .ob-why { margin: 3px 0 0; font-size: 0.76rem; line-height: 1.45; color: var(--text-muted); }
 
-/* Tabs */
+/* Tabs stay with you while a page of graphs scrolls under them. */
+.home-view .tabbar { position: sticky; top: 0; z-index: 20; background: var(--background-color); overflow-x: auto; scrollbar-width: none; }
+.home-view .tabbar button { flex-shrink: 0; min-height: 44px; }
+.home-view .tabbar ~ * { scroll-margin-top: 56px; }
 
 /* Flat, like every other panel in the app: separated by its own fill rather
    than a frame. The border is kept at zero weight so nothing shifts when a
@@ -1161,6 +1197,26 @@ a.ob-label:hover { text-decoration: underline; }
 
 /* Today */
 .today-card { padding: 20px 22px; }
+/* One column flow lets a phone put today's card above the charts. */
+.today-content { display: flex; flex-direction: column; }
+@media (max-width: 768px) {
+	/* Today's session, then the charts, then the rest of the week. */
+	.today-content { gap: 14px; }
+	.today-content > .board, .today-content .board-stack { display: contents; }
+	.today-content > .pr-banner { order: -3; }
+	.today-content .today-card { order: -2; }
+	.today-content > .overview { order: -1; }
+	.today-content > .overview > * { margin-bottom: 14px; }
+	.today-content > .overview > *:last-child { margin-bottom: 0; }
+	.today-content .board-stack > * , .today-content > .pr-banner { margin: 0; }
+	.today-session { flex-wrap: wrap; }
+	.today-session .ts-body { flex-basis: calc(100% - 30px); }
+	.today-session .ts-actions { flex-direction: row; flex-wrap: wrap; width: 100%; }
+	.today-session .ts-actions > * { min-height: 44px; flex: 1; justify-content: center; }
+}
+.pr-banner { animation: pr-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes pr-pop { from { transform: scale(0.96); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pr-banner { animation: none; } }
 /* The board's gap owns the spacing between its children, so their own bottom
    margins would add to it and break the rhythm. */
 .board { margin-bottom: 16px; }

@@ -41,6 +41,8 @@ export interface ChartSeries {
 	quiet?: boolean
 	/** Dot radius, px. */
 	size?: number
+	/** Shade the ground under a line. */
+	area?: boolean
 }
 
 export interface GoalLine {
@@ -79,6 +81,8 @@ const props = withDefaults(defineProps<{
 	dateFormat?: string
 	legend?: boolean
 	progress?: ProgressSpec | null
+	/** Offer the 3M / 6M / 1Y buttons. */
+	ranges?: boolean
 }>(), {
 	goals: () => [],
 	height: 230,
@@ -88,6 +92,7 @@ const props = withDefaults(defineProps<{
 	dateFormat: 'EEE d MMM yyyy',
 	legend: true,
 	progress: null,
+	ranges: true,
 })
 
 type Row = { x: number; [k: string]: number | string | boolean | undefined }
@@ -124,7 +129,7 @@ const spanDays = computed(() => {
 	return r.length > 1 ? (r[r.length - 1].x - r[0].x) / DAY : 0
 })
 /** Only the ranges that would actually show less than everything. */
-const rangeOptions = computed(() => RANGES.filter(r => r.days < spanDays.value * 0.9))
+const rangeOptions = computed(() => (props.ranges ? RANGES.filter(r => r.days < spanDays.value * 0.9) : []))
 const cutoff = computed(() => {
 	const r = rows.value
 	return rangeDays.value && r.length ? r[r.length - 1].x - rangeDays.value * DAY : -Infinity
@@ -161,7 +166,7 @@ const arrow = computed(() => {
  * the shaded band between it and the start level is the change itself.
  */
 const fillKey = '__progress'
-const data = computed<Row[]>(() => {
+const progressRows = computed<Row[]>(() => {
 	const c = change.value, key = props.progress?.series
 	if (!c || !key) return visible.value
 	let last: number | undefined
@@ -171,6 +176,29 @@ const data = computed<Row[]>(() => {
 		// Unovis stacks an area on its baseline, so it takes the change from the start, not the value.
 		return last === undefined || r.x > c.endX ? r : { ...r, [fillKey]: last - c.start }
 	})
+})
+
+const areas = computed(() => props.series.filter(s => s.area))
+const areaKey = (key: string) => `__area:${key}`
+/** Each filled series, drawn between its own first and last point and measured from the floor. */
+const data = computed<Row[]>(() => {
+	let out = progressRows.value
+	const floor = yDomain.value?.[0]
+	if (floor === undefined) return out
+	for (const s of areas.value) {
+		const xs = s.points.filter(p => p.y !== null).map(p => p.x)
+		const from = Math.min(...xs), to = Math.max(...xs)
+		let last: number | undefined
+		out = out.map(r => {
+			const v = r[s.key]
+			if (typeof v === 'number') last = v
+			const inside = last !== undefined && r.x >= from && r.x <= to
+			return { ...r, [areaKey(s.key)]: inside ? last! - floor : 0 }
+		})
+		// Without a zero right after the last point the fill slides on towards the next row.
+		if (out.some(r => r.x > to)) out = [...out, { x: to + 1, [areaKey(s.key)]: 0 }].sort((a, b) => a.x - b.x)
+	}
+	return out
 })
 const isEnd = (d: Row) => !!change.value && d.x === change.value.endX
 
@@ -250,6 +278,7 @@ const legendItems = computed(() => [
 			</ul>
 		</div>
 		<VisXYContainer
+			class="vc-draw"
 			:data="data"
 			:height="chartHeight"
 			:x-domain="xDomain"
@@ -258,6 +287,16 @@ const legendItems = computed(() => [
 			:margin="{ top: 6, right: 8 }"
 			:duration="0"
 		>
+			<VisArea
+				v-for="s in areas"
+				:key="'area-' + s.key"
+				:x="x"
+				:y="accessor(areaKey(s.key))"
+				:baseline="() => yDomain?.[0] ?? 0"
+				:color="s.color"
+				:opacity="0.16"
+				curve-type="monotoneX"
+			/>
 			<VisArea
 				v-if="change && change.verdict !== 'steady'"
 				:x="x"

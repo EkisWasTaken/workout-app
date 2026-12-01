@@ -648,7 +648,7 @@
               <div class="form-group">
                 <label>Total load (kg)</label>
                 <input v-if="loggedLoad" type="number" :value="loggedLoad" readonly />
-                <input v-else type="number" v-model="completionData.totalWeightLifted" min="0" step="5" />
+                <input v-else type="number" v-model="completionData.totalWeightLifted" min="0" step="any" inputmode="decimal" />
               </div>
               <div class="form-group">
                 <label>Duration (min)</label>

@@ -121,7 +121,8 @@ const weights = Array.from({ length: 70 }, (_, i) => 70 - i).filter(() => rnd() 
 const races = [{ id: 1, name: 'Stockholm Half', date: format(addDays(now, 40), 'yyyy-MM-dd'), distance_km: 21.1, goal_time_secs: 6300, priority: 'A' }]
 
 const d = db as any
-d.getWorkouts = async () => ws
+// A fresh array each time, as a real query gives: handing back the same one hides updates.
+d.getWorkouts = async () => [...ws]
 d.getDailyWeights = async () => weights
 d.addDailyWeight = async (w: any) => { const id = 10000 + weights.length; weights.push({ id, ...w }); return id }
 d.getRaceGoals = async () => races

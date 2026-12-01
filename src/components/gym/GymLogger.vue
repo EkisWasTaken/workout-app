@@ -52,7 +52,7 @@ const hint = (e: SessionExercise) => {
 			<div class="gl-sets">
 				<div v-for="(s, j) in e.log" :key="j" class="gl-set">
 					<span class="gl-no">{{ j + 1 }}</span>
-					<input v-model="s.kg" type="number" min="0" step="0.5" inputmode="decimal" placeholder="kg"
+					<input v-model="s.kg" type="number" min="0" step="any" inputmode="decimal" placeholder="kg"
 						:aria-label="`${e.name}, set ${j + 1}, weight in kg`" />
 					<span>×</span>
 					<input v-model="s.reps" type="number" min="0" step="1" inputmode="numeric" placeholder="reps"

@@ -106,6 +106,7 @@ function template(d: Row | undefined) {
 			</ul>
 		</div>
 		<VisXYContainer
+			class="vc-rise"
 			:data="rows"
 			:height="chartHeight"
 			:y-domain="yDomain"

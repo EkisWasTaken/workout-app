@@ -35,6 +35,17 @@ const rollingKm = computed(() =>
 		/>
 
 		<template v-else>
+			<SectionHead title="Volume" note="last 12 weeks" />
+			<section class="stat-panel stat-card">
+				<div class="stat-head"><h3>Weekly distance</h3></div>
+				<WeeklyBarsChart
+					:labels="weeks.map(w => w.label)"
+					:totals="bikeKmByWeek"
+					:average="rollingKm"
+					color="var(--color-bike-primary)"
+					unit="km"
+				/>
+			</section>
 			<SectionHead title="Progress" note="last 28 days vs the 28 before" />
 			<section class="metric-grid">
 				<MetricCard v-for="m in bike.metrics" :key="m.key" :metric="m" />
@@ -48,17 +59,6 @@ const rollingKm = computed(() =>
 				</span>
 			</div>
 
-			<SectionHead title="Volume" note="last 12 weeks" />
-			<section class="stat-panel stat-card">
-				<div class="stat-head"><h3>Weekly distance</h3></div>
-				<WeeklyBarsChart
-					:labels="weeks.map(w => w.label)"
-					:totals="bikeKmByWeek"
-					:average="rollingKm"
-					color="var(--color-bike-primary)"
-					unit="km"
-				/>
-			</section>
 		</template>
 	</div>
 </template>
