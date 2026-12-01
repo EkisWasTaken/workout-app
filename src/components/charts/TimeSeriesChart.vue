@@ -16,7 +16,7 @@ import {
 	VisArea, VisAxis, VisCrosshair, VisLine, VisPlotline, VisScatter, VisTooltip, VisXYContainer,
 } from '@unovis/vue'
 import { format } from 'date-fns'
-import { chartTooltip, paddedDomain, progressVerdict, timeTickFormat, timeTickValues, windowProgress, type Direction, type TipRow } from './charts'
+import { chartTooltip, fillRows, paddedDomain, progressVerdict, timeTickFormat, timeTickValues, windowProgress, type Direction, type TipRow } from './charts'
 
 export interface SeriesPoint {
 	x: number
@@ -43,6 +43,14 @@ export interface ChartSeries {
 	size?: number
 	/** Shade the ground under a line. */
 	area?: boolean
+}
+
+/** A shaded horizontal stripe, e.g. the healthy range of a value. */
+export interface Band {
+	from: number
+	to: number
+	color: string
+	label: string
 }
 
 export interface GoalLine {
@@ -83,6 +91,7 @@ const props = withDefaults(defineProps<{
 	progress?: ProgressSpec | null
 	/** Offer the 3M / 6M / 1Y buttons. */
 	ranges?: boolean
+	bands?: Band[]
 }>(), {
 	goals: () => [],
 	height: 230,
@@ -93,6 +102,7 @@ const props = withDefaults(defineProps<{
 	legend: true,
 	progress: null,
 	ranges: true,
+	bands: () => [],
 })
 
 type Row = { x: number; [k: string]: number | string | boolean | undefined }
@@ -178,6 +188,10 @@ const progressRows = computed<Row[]>(() => {
 	})
 })
 
+/** Bands are clipped to what the chart shows, so an open-ended one still fits. */
+const bandBottom = (b: Band) => Math.max(b.from, yDomain.value?.[0] ?? b.from)
+const bandTop = (b: Band) => Math.min(b.to, yDomain.value?.[1] ?? b.to)
+
 const areas = computed(() => props.series.filter(s => s.area))
 const areaKey = (key: string) => `__area:${key}`
 /** Each filled series, drawn between its own first and last point and measured from the floor. */
@@ -185,19 +199,7 @@ const data = computed<Row[]>(() => {
 	let out = progressRows.value
 	const floor = yDomain.value?.[0]
 	if (floor === undefined) return out
-	for (const s of areas.value) {
-		const xs = s.points.filter(p => p.y !== null).map(p => p.x)
-		const from = Math.min(...xs), to = Math.max(...xs)
-		let last: number | undefined
-		out = out.map(r => {
-			const v = r[s.key]
-			if (typeof v === 'number') last = v
-			const inside = last !== undefined && r.x >= from && r.x <= to
-			return { ...r, [areaKey(s.key)]: inside ? last! - floor : 0 }
-		})
-		// Without a zero right after the last point the fill slides on towards the next row.
-		if (out.some(r => r.x > to)) out = [...out, { x: to + 1, [areaKey(s.key)]: 0 }].sort((a, b) => a.x - b.x)
-	}
+	for (const s of areas.value) out = fillRows(out, areaKey(s.key), s.key, s.points, floor)
 	return out
 })
 const isEnd = (d: Row) => !!change.value && d.x === change.value.endX
@@ -287,6 +289,25 @@ const legendItems = computed(() => [
 			:margin="{ top: 6, right: 8 }"
 			:duration="0"
 		>
+			<VisArea
+				v-for="b in bands"
+				:key="'band-' + b.label"
+				:x="x"
+				:y="() => bandTop(b) - bandBottom(b)"
+				:baseline="() => bandBottom(b)"
+				:color="b.color"
+				:opacity="0.13"
+			/>
+			<VisPlotline
+				v-for="b in bands"
+				:key="'band-label-' + b.label"
+				axis="y"
+				:value="bandBottom(b)"
+				color="transparent"
+				:label-text="b.label"
+				label-position="top-right"
+				:label-color="b.color"
+			/>
 			<VisArea
 				v-for="s in areas"
 				:key="'area-' + s.key"

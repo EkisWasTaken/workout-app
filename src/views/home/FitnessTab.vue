@@ -14,7 +14,7 @@ import { TrendingUpOutline } from '@vicons/ionicons5'
 import EmptyState from '@/components/stats/EmptyState.vue'
 import SectionHead from '@/components/stats/SectionHead.vue'
 import HowItWorks from '@/components/stats/HowItWorks.vue'
-import TimeSeriesChart, { type ChartSeries } from '@/components/charts/TimeSeriesChart.vue'
+import TimeSeriesChart, { type Band, type ChartSeries } from '@/components/charts/TimeSeriesChart.vue'
 import { load, loaded } from '@/stats'
 
 const t = (d: string) => parseISO(d).getTime()
@@ -27,6 +27,19 @@ const loadSeries = computed<ChartSeries[]>(() => {
 		{ key: 'form', label: 'Form', kind: 'line', color: 'var(--text-muted)', width: 1.25, points: s.map(p => ({ x: t(p.date), y: p.form })) },
 	]
 })
+
+/** Where form usually sits, and what each stretch means for this week. */
+const FORM_BANDS: Band[] = [
+	{ from: 5, to: 100, color: 'var(--success-color)', label: 'Fresh' },
+	{ from: -10, to: 5, color: 'var(--text-secondary)', label: 'Balanced' },
+	{ from: -30, to: -10, color: 'var(--warning-color)', label: 'Building' },
+	{ from: -100, to: -30, color: 'var(--danger-color)', label: 'Overreaching' },
+]
+const formSeries = computed<ChartSeries[]>(() => [{
+	key: 'form', label: 'Form', kind: 'line', color: 'var(--primary-color)', width: 2.5,
+	points: (load.value?.series ?? []).slice(-91).map(p => ({ x: t(p.date), y: p.form })),
+}])
+const formWord = computed(() => ({ fresh: 'fresh', neutral: 'balanced', building: 'building' } as Record<string, string>)[load.value?.formLabel ?? ''] ?? 'tired')
 
 const recorded = computed(() => (load.value ? load.value.sessions - load.value.estimated : 0))
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -68,7 +81,12 @@ const sourceNote = computed(() => {
 					for now it rises whatever you do. Read the trend once you have two months of history.
 				</span>
 			</div>
-			<p class="stat-note">
+			<div class="form-block">
+				<div class="stat-head"><h3>Form</h3><span class="form-now" :class="load.formLabel">{{ Math.round(load.form) }}, {{ formWord }}</span></div>
+				<TimeSeriesChart :series="formSeries" :bands="FORM_BANDS" :height="170" :legend="false" :ranges="false"
+					:y-format="(v: number) => String(Math.round(v))" date-format="EEE d MMM" />
+			</div>
+			<p class="stat-note form-verdict">
 				<template v-if="load.formLabel === 'fresh'">You're rested — a good week to test yourself.</template>
 				<template v-else-if="load.formLabel === 'neutral'">You're balanced: training enough to build, recovered enough to absorb it.</template>
 				<template v-else-if="load.formLabel === 'building'">You're carrying real fatigue. That's how fitness is built, but don't hold it forever.</template>
@@ -113,6 +131,11 @@ const sourceNote = computed(() => {
 </template>
 
 <style scoped>
+.form-block { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color); }
+.form-now { font-size: 0.82rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+.form-now.fresh { background: var(--success-soft); color: var(--success-color); }
+.form-now.building { background: var(--warning-soft); color: var(--warning-color); }
+.form-verdict { font-size: 0.92rem; color: var(--text-color); }
 .explain dl { display: grid; gap: 14px; margin: 8px 0 4px; }
 @media (min-width: 900px) { .explain dl { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .explain dt { font-weight: 600; color: var(--text-color); font-size: 0.9rem; margin-bottom: 4px; }

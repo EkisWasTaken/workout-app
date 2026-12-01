@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pickMainGoal, goalPath, checkOffUpdate } from './home'
+import { pickMainGoal, goalPath, checkOffUpdate, estimatedFitness, effortLadder } from './home'
 import type { Target, Workout } from '@/types'
 
 const t = (over: Partial<Target>): Target =>
@@ -42,6 +42,44 @@ describe('goalPath', () => {
 		expect(out.milestones).toHaveLength(1)
 		expect(out.milestones[0].y).toBeCloseTo(49, 0)
 		expect(out.milestones[0].note).toBe('Trial')
+	})
+})
+
+describe('estimatedFitness', () => {
+	// A 5k test on 1 Oct set 45; since then easy runs got 5% faster at the same heart rate.
+	const line = [
+		{ date: '2026-10-01', vdot: 45, sourceDate: '2026-10-01' },
+		{ date: '2026-11-01', vdot: 45, sourceDate: '2026-10-01' },
+		{ date: '2026-12-01', vdot: 47, sourceDate: '2026-12-01' },
+	]
+	const pace = [
+		{ date: '2026-09-20', paceSec: 420 }, { date: '2026-09-28', paceSec: 420 },
+		{ date: '2026-10-25', paceSec: 400 }, { date: '2026-10-30', paceSec: 400 },
+	]
+	const out = estimatedFitness(line, pace)
+	it('lifts the last hard effort by how much easy running has improved since', () => {
+		expect(out[0].y).toBe(45)
+		expect(out[1].y).toBeCloseTo(47.3, 1)
+	})
+	it('resets to a new hard effort', () => {
+		expect(out[2].y).toBe(47)
+	})
+	it('keeps the effort when there is no heart-rate data to compare', () => {
+		expect(estimatedFitness(line, []).map(p => p.y)).toEqual([45, 45, 47])
+	})
+	it('caps what easy runs alone can claim', () => {
+		const fast = [{ date: '2026-09-28', paceSec: 420 }, { date: '2026-09-29', paceSec: 420 }, { date: '2026-10-30', paceSec: 300 }, { date: '2026-10-31', paceSec: 300 }]
+		expect(estimatedFitness(line, fast)[1].y).toBeCloseTo(45 * 1.08, 1)
+	})
+})
+
+describe('effortLadder', () => {
+	it('places the goal at 85% and the bar by how close you are', () => {
+		const rows = effortLadder([{ name: '5 km', current: 1300 }, { name: '10 km', current: null }], 50)
+		expect(rows).toHaveLength(1)
+		expect(rows[0].goalSecs).toBeGreaterThan(1150)
+		expect(rows[0].fillPct).toBeCloseTo((rows[0].goalSecs / 1300) * 85, 0)
+		expect(rows[0].gapSecs).toBe(1300 - rows[0].goalSecs)
 	})
 })
 

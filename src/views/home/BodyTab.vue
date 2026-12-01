@@ -19,7 +19,7 @@ import {
 	POSES, compare, dueLabel, frameLabel, framesFor, nextPhotoDue, timelapseReadiness,
 	MIN_TIMELAPSE_PHOTOS, MIN_TIMELAPSE_SPAN_DAYS,
 } from '@/utils/progressPhotos'
-import { format, parseISO } from 'date-fns'
+import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import MetricCard from '@/components/stats/MetricCard.vue'
 import EmptyState from '@/components/stats/EmptyState.vue'
 import SectionHead from '@/components/stats/SectionHead.vue'
@@ -28,6 +28,12 @@ import { body, dailyWeights, today } from '@/stats'
 import { settings } from '@/settings'
 
 const goalWeight = computed(() => settings.goalWeight)
+
+/** Days since the last weigh-in; past two weeks the chart is history, not a trend. */
+const staleDays = computed(() => {
+	const last = [...dailyWeights.value].sort((a, b) => b.date.localeCompare(a.date))[0]
+	return last ? differenceInCalendarDays(today.value, parseISO(last.date)) : null
+})
 
 const t = (d: string) => parseISO(d).getTime()
 
@@ -112,8 +118,17 @@ const goalDate = computed(() =>
 		/>
 
 		<template v-else>
+			<router-link v-if="staleDays !== null && staleDays > 14" :to="{ path: '/schedule', query: { open: 'weight' } }" class="stat-panel stale-prompt">
+				<span class="sp-icon"><n-icon :component="BodyOutline" /></span>
+				<span class="sp-body">
+					<span class="sp-title">Log today's weight</span>
+					<span class="sp-text">Last weigh-in {{ staleDays }} days ago. Two or three a week keeps the trend and your food targets honest.</span>
+				</span>
+				<n-icon :component="ChevronForwardOutline" class="sp-chev" />
+			</router-link>
+
 			<SectionHead title="Trend" note="every weigh-in, and the trend through them" />
-			<section class="stat-panel stat-card">
+			<section class="stat-panel stat-card" :class="{ stale: staleDays !== null && staleDays > 14 }">
 				<div class="stat-head">
 					<h3>Body weight</h3>
 					<span class="hint">{{ dailyWeights.length }} weigh-in{{ dailyWeights.length === 1 ? '' : 's' }}</span>
@@ -208,6 +223,13 @@ const goalDate = computed(() =>
 </template>
 
 <style scoped>
+.stale-prompt { display: flex; align-items: center; gap: 14px; padding: 16px 18px; margin-top: 4px; color: inherit; border-color: var(--primary-color); background: var(--primary-soft); min-height: 44px; }
+.sp-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--primary-fill); color: var(--on-primary); font-size: 1.3rem; flex-shrink: 0; }
+.sp-body { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.sp-title { font-weight: 700; color: var(--primary-color); font-size: 1rem; }
+.sp-text { font-size: 0.82rem; color: var(--text-secondary); }
+.sp-chev { color: var(--primary-color); flex-shrink: 0; }
+.stale :deep(.ts-chart) { filter: grayscale(1); opacity: 0.55; }
 .goal-card {
 	padding: 14px 16px;
 	display: flex;

@@ -11,7 +11,9 @@
 import HowItWorks from '@/components/stats/HowItWorks.vue'
 import { computed } from 'vue'
 import { BarbellOutline } from '@vicons/ionicons5'
-import MetricCard from '@/components/stats/MetricCard.vue'
+import MetricChips from '@/components/stats/MetricChips.vue'
+import BodyMap from '@/components/gym/BodyMap.vue'
+import GymExerciseList from '@/components/gym/GymExerciseList.vue'
 import TrendSpark from '@/components/stats/TrendSpark.vue'
 import LongTrendLine from '@/components/stats/LongTrendLine.vue'
 import EmptyState from '@/components/stats/EmptyState.vue'
@@ -46,6 +48,20 @@ const muscles = computed(() => {
 		.map(([muscle, target]) => ({ muscle, target, sets: sets[muscle] ?? 0 }))
 })
 
+/** Every muscle the week touched, for the map; ones without a target get a modest one. */
+const mapMuscles = computed(() => {
+	const start = format(startOfWeek(today.value, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+	const end = format(endOfWeek(today.value, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+	const sets = weeklySets(workouts.value.filter(w => w.date >= start && w.date <= end && sportOf(w) === 'gym'), templates.value, rows.value)
+	const names = new Set([...Object.keys(WEEKLY_SET_TARGETS), ...Object.keys(sets)]) as Set<Muscle>
+	return [...names].map(muscle => ({ muscle, sets: sets[muscle] ?? 0, target: WEEKLY_SET_TARGETS[muscle] ?? ([3, 8] as [number, number]) }))
+})
+
+/** The next gym session not yet done, today included. */
+const nextGym = computed(() => workouts.value
+	.filter(w => sportOf(w) === 'gym' && w.isCompleted !== 1 && w.date >= format(today.value, 'yyyy-MM-dd'))
+	.sort((a, b) => a.date.localeCompare(b.date))[0] ?? null)
+
 const lifts = computed(() => exerciseProgress(workouts.value))
 const latest = (v: number[]) => v[v.length - 1]
 const signed = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)} kg`
@@ -67,7 +83,8 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 
 		<template v-else>
 			<SectionHead title="This week" note="working sets per muscle, done and planned" />
-			<section class="stat-panel stat-card">
+			<section class="stat-panel stat-card muscle-card">
+				<BodyMap :muscles="mapMuscles" />
 				<ul class="muscle-list">
 					<li v-for="m in muscles" :key="m.muscle" class="muscle-row">
 						<span class="muscle-name">{{ m.muscle }}</span>
@@ -78,29 +95,6 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 						<span class="muscle-num mono">{{ m.sets }} / {{ m.target[0] }}–{{ m.target[1] }}</span>
 					</li>
 				</ul>
-				<p class="stat-note">
-					Hard sets per muscle per week is the main lever for growth. The range is what fits
-					alongside endurance training.
-				</p>
-			</section>
-
-			<SectionHead title="Volume" note="last 12 weeks" />
-			<section class="stat-panel stat-card">
-				<div class="stat-head"><h3>Weekly tonnage</h3><span class="hint">total load moved</span></div>
-				<WeeklyBarsChart
-					:labels="weeks.map(w => w.label)"
-					:totals="weeklyTonnes"
-					:average="rollingTonnes"
-					color="var(--color-gym-primary)"
-					unit="t"
-					:dp="2"
-				/>
-				<HowItWorks>
-					<p>
-						Total load rises when you train more often as well as when you train harder — read it
-						next to "load per session" above to tell the two apart.
-					</p>
-				</HowItWorks>
 			</section>
 
 			<SectionHead title="Lifts" note="estimated one-rep max from your logged sets" />
@@ -122,16 +116,41 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 						</tr>
 					</tbody>
 				</table>
-				<p v-else class="stat-note">
-					Open a gym session on the schedule, choose Log as done and fill in kg and reps. Each
-					exercise then gets its own progress here, and the next session suggests what to lift.
-				</p>
+				<template v-else>
+					<p class="stat-note lift-empty">
+						Each exercise gets a progress line here once you log its sets. Your next session, ready to log:
+					</p>
+					<template v-if="nextGym">
+						<router-link :to="{ path: '/schedule', query: { open: 'log', id: nextGym.id } }" class="next-gym">
+							{{ nextGym.name }}, {{ format(parseISO(nextGym.date), 'EEE d MMM') }}: log sets
+						</router-link>
+						<GymExerciseList :workout="nextGym" :history="workouts" />
+					</template>
+				</template>
 			</section>
 
-			<SectionHead title="Progress" note="last 28 days vs the 28 before" />
-			<section class="metric-grid">
-				<MetricCard v-for="m in gym.metrics" :key="m.key" :metric="m" />
+			<SectionHead title="This month" note="last 28 days against the 28 before" />
+			<MetricChips :metrics="gym.metrics" />
+
+			<SectionHead title="Volume" note="last 12 weeks" />
+			<section class="stat-panel stat-card">
+				<div class="stat-head"><h3>Weekly tonnage</h3><span class="hint">total load moved</span></div>
+				<WeeklyBarsChart
+					:labels="weeks.map(w => w.label)"
+					:totals="weeklyTonnes"
+					:average="rollingTonnes"
+					color="var(--color-gym-primary)"
+					unit="t"
+					:dp="2"
+				/>
+				<HowItWorks>
+					<p>
+						Total load rises when you train more often as well as when you train harder — read it
+						next to "load per session" above to tell the two apart.
+					</p>
+				</HowItWorks>
 			</section>
+
 
 			<div v-if="missingLoad" class="stat-banner info">
 				<span>
@@ -209,7 +228,11 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 
 .split-spark { margin-top: 6px; }
 
-.muscle-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 8px 24px; }
+.muscle-card { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: center; }
+@media (max-width: 640px) { .muscle-card { grid-template-columns: 1fr; justify-items: center; } .muscle-card .muscle-list { width: 100%; } }
+.muscle-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.lift-empty { margin-top: 0; }
+.next-gym { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--primary-color); }
 .muscle-row { display: grid; grid-template-columns: 84px 1fr 74px; align-items: center; gap: 10px; font-size: 0.8rem; }
 .muscle-name { text-transform: capitalize; color: var(--text-secondary); }
 .muscle-track { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }

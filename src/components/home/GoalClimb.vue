@@ -2,14 +2,20 @@
 /**
  * The road to your goal: fitness so far, the climb still ahead, and the races on
  * the way. The axis is read as finish times for that race, so higher is faster.
+ *
+ * The line moves after every steady run: hard efforts set it, and easy-run
+ * pace at the same heart rate carries it between them.
  */
 import { computed, ref } from 'vue'
 import { differenceInCalendarDays, parseISO, format } from 'date-fns'
+import HowItWorks from '@/components/stats/HowItWorks.vue'
 import TimeSeriesChart, { type ChartSeries, type GoalLine } from '@/components/charts/TimeSeriesChart.vue'
-import { currentVdot, fitnessLine, vdotTrend } from '@/fitness'
+import { currentVdot, fitnessLine, vdotSamples } from '@/fitness'
+import { activities, hrSettings } from '@/stats'
+import { aerobicPacePoints } from '@/utils/progress'
 import { targets } from '@/settings'
 import { fmtTime, raceTimeOnCourse } from '@/utils/vdot'
-import { goalPath, pickMainGoal } from '@/utils/home'
+import { estimatedFitness, goalPath, pickMainGoal } from '@/utils/home'
 
 const props = defineProps<{ today: string }>()
 
@@ -28,18 +34,34 @@ const goal = computed(() => pickMainGoal(targets.value, props.today, chosen.valu
 const days = computed(() => goal.value ? differenceInCalendarDays(parseISO(goal.value.date), parseISO(props.today)) : 0)
 
 const timeAt = (vdot: number) => raceTimeOnCourse(vdot, goal.value!.distanceM, goal.value!.terrainFactor)
-const nowSecs = computed(() => goal.value && currentVdot.value !== null ? timeAt(currentVdot.value) : null)
+
+/** Fitness that moves with every steady run, anchored on your hard efforts. */
+const pace = computed(() => aerobicPacePoints(activities.value, hrSettings.value.maxHR, hrSettings.value.restHR))
+const estimate = computed(() => estimatedFitness(fitnessLine.value, pace.value))
+const nowVdot = computed(() => estimate.value[estimate.value.length - 1]?.y ?? currentVdot.value)
+const nowSecs = computed(() => goal.value && nowVdot.value !== null ? timeAt(nowVdot.value) : null)
 const gapSecs = computed(() => nowSecs.value === null || !goal.value ? null : nowSecs.value - goal.value.goalTimeSecs)
 
-const data = computed(() => goal.value && currentVdot.value !== null
-	? goalPath(fitnessLine.value, currentVdot.value, goal.value, props.today, targets.value.filter(t => t.kind === 'race'))
+const data = computed(() => goal.value && nowVdot.value !== null
+	? goalPath(
+		estimate.value.map(e => ({ date: format(e.x, 'yyyy-MM-dd'), vdot: e.y, sourceDate: e.source })),
+		nowVdot.value, goal.value, props.today, targets.value.filter(t => t.kind === 'race'))
 	: null)
+
+/** The hard efforts the estimate stands on, ringed where they happened. */
+const efforts = computed(() => {
+	const days = new Set(estimate.value.map(e => e.source))
+	return vdotSamples.value
+		.filter(s => days.has(s.date))
+		.map(s => ({ x: parseISO(s.date).getTime(), y: s.vdot, note: s.label, emphasis: true }))
+})
 
 const series = computed<ChartSeries[]>(() => {
 	const d = data.value
 	if (!d) return []
 	return [
-		{ key: 'actual', label: 'Your fitness', kind: 'line', color: 'var(--primary-color)', width: 3, area: true, points: d.actual },
+		{ key: 'actual', label: 'Estimated fitness', kind: 'line', color: 'var(--primary-color)', width: 3, area: true, points: d.actual },
+		{ key: 'efforts', label: 'Hard efforts', kind: 'dots', color: 'var(--primary-color)', size: 8, points: efforts.value },
 		{ key: 'path', label: 'Needed from here', kind: 'line', color: 'var(--success-color)', width: 2.5, dash: [6, 6], points: d.path },
 		...(d.milestones.length
 			? [{ key: 'races', label: 'Races on the way', kind: 'dots' as const, color: 'var(--text-secondary)', size: 9, points: d.milestones }]
@@ -49,13 +71,16 @@ const series = computed<ChartSeries[]>(() => {
 const goalLines = computed<GoalLine[]>(() => goal.value
 	? [{ label: `Goal ${fmtTime(goal.value.goalTimeSecs)}`, value: goal.value.neededVdot, color: 'var(--success-color)' }] : [])
 
-/** Where the recent trend would land you on race day. */
+/** Where the last eight weeks of the estimate would land you on race day. */
 const trendNote = computed(() => {
-	const t = vdotTrend.value, v = currentVdot.value
-	if (t === null || v === null || t <= 0 || !goal.value) return null
+	const e = estimate.value
+	if (e.length < 3 || !goal.value) return null
+	const first = e[Math.max(0, e.length - 9)], last = e[e.length - 1]
+	const perDay = (last.y - first.y) / Math.max(1, (last.x - first.x) / 86_400_000)
+	if (perDay <= 0) return 'Flat for the last two months: a hard session or more volume will move it.'
 	// Straight-line projections stop meaning anything past half a year.
-	const landed = v + t * (Math.min(days.value, 182) / 30)
-	return `On your recent trend: about ${fmtTime(timeAt(Math.min(landed, 90)))}`
+	const landed = Math.min(90, last.y + perDay * Math.min(days.value, 182))
+	return `At your last two months' rate: about ${fmtTime(timeAt(landed))} on race day`
 })
 </script>
 
@@ -79,13 +104,16 @@ const trendNote = computed(() => {
 
 		<template v-if="nowSecs !== null">
 			<p class="climb-verdict">
-				<span>Today you would run <strong>{{ fmtTime(nowSecs) }}</strong></span>
+				<span>Estimated today <strong>{{ fmtTime(nowSecs) }}</strong></span>
 				<span v-if="gapSecs !== null && gapSecs > 0" class="gap">{{ fmtTime(gapSecs) }} to find</span>
 				<span v-else class="gap ahead">Goal pace already in reach</span>
 			</p>
 			<TimeSeriesChart :series="series" :goals="goalLines" :height="260" :y-format="(v: number) => fmtTime(timeAt(v))"
 				date-format="d MMM yyyy" :ranges="false" />
 			<p v-if="trendNote" class="climb-trend">{{ trendNote }}</p>
+			<HowItWorks title="How the estimate works">
+				<p>Ringed points are hard efforts: your fastest stretch of 3 km or more, hill-adjusted. Between them the line follows your steady runs. When your pace at the same heart rate improves, the estimate rises (by at most 8%) until the next hard effort confirms or resets it.</p>
+			</HowItWorks>
 		</template>
 		<p v-else class="climb-empty">Log a hard run or a race result and your path to this goal appears here.</p>
 	</section>

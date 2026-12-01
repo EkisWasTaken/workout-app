@@ -100,6 +100,34 @@ export function progressVerdict(delta: number, better: Direction, flat = 0): Pro
 	return (delta > 0) === (better === 'up') ? 'better' : 'worse'
 }
 
+/** One row of chart data: a time, and a value per series that has one there. */
+export type ChartRow = { x: number; [k: string]: number | string | boolean | undefined }
+
+/**
+ * Adds the column that shades the ground under one series: its height above
+ * `floor` between its first and last point, carried across gaps, and zero outside.
+ */
+export function fillRows(
+	rows: ChartRow[], column: string, key: string, points: { x: number; y: number | null }[], floor: number,
+): ChartRow[] {
+	const xs = points.filter(p => p.y !== null).map(p => p.x)
+	const from = Math.min(...xs), to = Math.max(...xs)
+	let last: number | undefined
+	const out = rows.map(r => {
+		const v = r[key]
+		if (typeof v === 'number') last = v
+		const inside = last !== undefined && r.x >= from && r.x <= to
+		return { ...r, [column]: inside ? last! - floor : 0 }
+	})
+	// Without a zero right after the last point the fill slides on towards the next
+	// row. If a row already sits there, it now carries that zero.
+	if (out.some(r => r.x > to) && !out.some(r => r.x === to + 1)) {
+		out.push({ x: to + 1, [column]: 0 })
+		out.sort((a, b) => a.x - b.x)
+	}
+	return out
+}
+
 /** Mean of the last `n` complete weeks against the `n` before them; null without enough weeks. */
 export function recentVsPrior(totals: number[], n = 4, skipLast = true) {
 	const done = skipLast ? totals.slice(0, -1) : totals

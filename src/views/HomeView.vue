@@ -29,7 +29,6 @@ const RunningTab = defineAsyncComponent(() => import('./home/RunningTab.vue'))
 const GymTab = defineAsyncComponent(() => import('./home/GymTab.vue'))
 const BikeTab = defineAsyncComponent(() => import('./home/BikeTab.vue'))
 const BodyTab = defineAsyncComponent(() => import('./home/BodyTab.vue'))
-const DonutChart = defineAsyncComponent(() => import('@/components/charts/DonutChart.vue'))
 import EmptyState from '@/components/stats/EmptyState.vue'
 import RacePlanCard from '@/components/RacePlanCard.vue'
 import WeekChecklist from '@/components/home/WeekChecklist.vue'
@@ -44,7 +43,7 @@ import { db } from '@/db'
 import { auth } from '@/auth'
 import { refreshFitness, currentVdot } from '@/fitness'
 import { hydrateSettings, settings, targetForDate, distanceGoals, easyHrCap } from '@/settings'
-import { getSportColor, isDistanceSport, noteSteps, SPORT_LABELS, SPORT_TYPES } from '@/utils/workouts'
+import { getSportColor, isDistanceSport, noteSteps, SPORT_LABELS, SPORT_TYPES, type SportType } from '@/utils/workouts'
 import GymExerciseList from '@/components/gym/GymExerciseList.vue'
 import { parseExercises } from '@/utils/gym'
 import { importFitFile, fitUpdates } from '@/utils/fitLink'
@@ -543,8 +542,12 @@ async function scrollHeatmapToLatest() {
 
 function buildHeatmap() {
 	const start = startOfWeek(subYears(today.value, 1), { weekStartsOn: 1 })
-	const counts = new Map<string, number>()
-	for (const w of completed.value) counts.set(w.date, (counts.get(w.date) || 0) + 1)
+	const sports = new Map<string, Set<string>>()
+	for (const w of completed.value) {
+		const set = sports.get(w.date) ?? new Set<string>()
+		set.add(sportOf(w))
+		sports.set(w.date, set)
+	}
 
 	const weeks: any[] = []
 	let cursor = start
@@ -553,7 +556,8 @@ function buildHeatmap() {
 		const days = Array.from({ length: 7 }, (_, i) => {
 			const d = addDays(cursor, i)
 			const ds = format(d, 'yyyy-MM-dd')
-			return { dateStr: ds, value: counts.get(ds) || 0, future: d > today.value }
+			const list = [...(sports.get(ds) ?? [])].sort((a, b) => SPORT_TYPES.indexOf(a as any) - SPORT_TYPES.indexOf(b as any))
+			return { dateStr: ds, sports: list, future: d > today.value }
 		})
 		const m = cursor.getMonth()
 		weeks.push({ days, monthLabel: m !== lastMonth ? format(cursor, 'MMM') : '' })
@@ -564,22 +568,18 @@ function buildHeatmap() {
 	scrollHeatmapToLatest()
 }
 
+/** A day takes its sport's colour; a day with two sports is split corner to corner. */
 function heatColor(day: any) {
 	if (day.future) return 'transparent'
-	if (!day.value) return 'var(--surface-2)'
-	const intensity = Math.min(day.value / 3, 1)
-	return `color-mix(in srgb, var(--color-running-primary) ${Math.round((0.3 + intensity * 0.7) * 100)}%, transparent)`
+	const c = (day.sports as string[]).map(sp => `var(--color-${sp}-primary)`)
+	if (!c.length) return 'var(--surface-2)'
+	return c.length === 1 ? c[0] : `linear-gradient(135deg, ${c[0]} 50%, ${c[1]} 50%)`
 }
+const heatTitle = (day: any) =>
+	`${format(parseISO(day.dateStr), 'EEE d MMM')}: ${day.sports.length ? day.sports.map((sp: SportType) => SPORT_LABELS[sp]).join(' and ') : 'rest'}`
 
-const mixSlices = computed(() =>
-	SPORT_TYPES
-		.filter(t => t !== 'rest')
-		.map(t => ({
-			label: SPORT_LABELS[t],
-			value: completed.value.filter(w => sportOf(w) === t).length,
-			color: `var(--color-${t}-primary)`,
-		}))
-		.filter(s => s.value > 0))
+/** The sports that actually appear, for the calendar's key. */
+const heatSports = computed(() => SPORT_TYPES.filter(t => t !== 'rest' && completed.value.some(w => sportOf(w) === t)))
 
 async function buildTodayCharts() {
 	await nextTick()
@@ -774,10 +774,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 				</section>
 
 				<div class="sk-section"><Skeleton width="110px" height="0.95rem" :delay="100" /></div>
-				<section class="mix-row">
-					<div class="panel stat-card mix-card sk-donut">
-						<Skeleton width="150px" height="150px" radius="50%" :delay="150" />
-					</div>
+				<section>
 					<div class="panel recent-panel">
 						<div v-for="i in 6" :key="i" class="recent-row">
 							<Skeleton width="7px" height="7px" radius="50%" :delay="i * 70" />
@@ -1045,27 +1042,22 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 										v-for="(day, di) in week.days"
 										:key="di"
 										class="hm-cell"
-										:style="{ backgroundColor: heatColor(day) }"
-										:title="`${day.dateStr}: ${day.value || 0} session(s)`"
+										:style="{ background: heatColor(day) }"
+										:title="heatTitle(day)"
 									></div>
 								</div>
 							</div>
 						</div>
 					</div>
 					<div class="hm-legend">
-						<span>Fewer sessions</span>
-						<i v-for="n in 4" :key="n" :style="{ opacity: 0.25 + n * 0.18 }"></i>
-						<span>More</span>
+						<span v-for="sp in heatSports" :key="sp"><i :style="{ background: `var(--color-${sp}-primary)` }"></i>{{ SPORT_LABELS[sp] }}</span>
+						<span class="hm-streak">{{ weekStreak }}-week streak</span>
 					</div>
 				</section>
 
-				<SectionHead title="Training mix" note="all completed sessions, and your latest" />
-				<section class="mix-row">
-					<div class="panel stat-card mix-card">
-						<DonutChart :slices="mixSlices" unit="sessions" />
-					</div>
+				<SectionHead title="Recent sessions" />
+				<section>
 					<div class="panel recent-panel">
-						<h3 class="recent-head">Recent sessions</h3>
 						<router-link
 							v-for="w in recentActivities"
 							:key="w.id"
@@ -1085,7 +1077,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 				v-else-if="loaded"
 				:icon="WalkOutline"
 				title="Nothing completed yet"
-				body="Once you finish your first session, your consistency calendar and training mix appear here — and the sport tabs above start tracking your progress."
+				body="Once you finish your first session, your consistency calendar and recent sessions appear here — and the sport tabs above start tracking your progress."
 				action-label="Go to schedule"
 				action-to="/schedule"
 			/>
@@ -1436,12 +1428,12 @@ a.ob-label:hover { text-decoration: underline; }
 .hm-col { display: flex; flex-direction: column; gap: 3px; }
 .hm-month { height: 12px; font-size: 0.58rem; color: var(--text-muted); white-space: nowrap; }
 .hm-cell { width: 11px; height: 11px; border-radius: 2px; }
-.hm-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 0.72rem; color: var(--text-muted); }
-.hm-legend i { width: 11px; height: 11px; border-radius: 2px; background: var(--color-running-primary); display: inline-block; }
+.hm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; font-size: 0.76rem; color: var(--text-secondary); }
+.hm-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hm-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+.hm-streak { margin-left: auto; font-weight: 600; color: var(--warning-color); }
 
 /* Mix + recent */
-.mix-row { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(260px, 1.3fr); gap: 12px; }
-@media (max-width: 768px) { .mix-row { grid-template-columns: 1fr; } }
 .recent-panel { padding: 6px 4px; }
 .recent-head { margin: 8px 12px 4px; font-size: 0.72rem; font-weight: 600; font-family: var(--font-family);  color: var(--text-muted); }
 .recent-row {
@@ -1470,7 +1462,6 @@ a.ob-label:hover { text-decoration: underline; }
 .sk-week .day-col > .skeleton:first-child { align-self: center; }
 .sk-hero .sk-col { gap: 7px; }
 .sk-section { margin: 22px 0 10px; }
-.sk-donut { display: flex; align-items: center; justify-content: center; min-height: 190px; }
 
 /* The real cards arrive with a short fade rather than a hard swap. */
 .today-content { animation: today-in 0.28s ease-out; }

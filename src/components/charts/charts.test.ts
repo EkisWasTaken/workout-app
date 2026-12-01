@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { progressVerdict, recentVsPrior, windowProgress } from './charts'
+import { fillRows, progressVerdict, recentVsPrior, windowProgress, type ChartRow } from './charts'
 
 describe('chart progress helpers', () => {
 	it('measures first to last real value inside the window', () => {
@@ -12,6 +12,21 @@ describe('chart progress helpers', () => {
 		expect(progressVerdict(-14, 'down')).toBe('better')   // pace: fewer s/km
 		expect(progressVerdict(-14, 'up')).toBe('worse')
 		expect(progressVerdict(0.2, 'up', 0.5)).toBe('steady')
+	})
+
+	describe('fillRows', () => {
+		const rows = (...r: ChartRow[]) => r
+		const points = [{ x: 10, y: 5 }, { x: 20, y: 7 }]
+		it('fills a series between its own ends and closes it right after', () => {
+			const out = fillRows(rows({ x: 10, a: 5 }, { x: 20, a: 7 }, { x: 90 }), '__a', 'a', points, 4)
+			expect(out.map(r => [r.x, r.__a])).toEqual([[10, 1], [20, 3], [21, 0], [90, 0]])
+		})
+		// A second row at the same instant has no value for the other lines and breaks them.
+		it('never adds a second row where one already sits just after the end', () => {
+			const out = fillRows(rows({ x: 10, a: 5 }, { x: 20, a: 7 }, { x: 21, b: 7 }, { x: 90, b: 9 }), '__a', 'a', points, 4)
+			expect(out.map(r => r.x)).toEqual([10, 20, 21, 90])
+			expect(out[2]).toMatchObject({ b: 7, __a: 0 })
+		})
 	})
 
 	it('compares recent complete weeks with the ones before, skipping the week in progress', () => {

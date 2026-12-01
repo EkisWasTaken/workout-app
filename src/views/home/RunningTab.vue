@@ -15,17 +15,20 @@
  *      it only moves when you race and can't answer "did this week count?"
  */
 import HowItWorks from '@/components/stats/HowItWorks.vue'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
 import { parseISO } from 'date-fns'
-import MetricCard from '@/components/stats/MetricCard.vue'
+import MetricChips, { type ChipExtra } from '@/components/stats/MetricChips.vue'
+import EffortLadder from '@/components/stats/EffortLadder.vue'
+import { effortLadder, pickMainGoal } from '@/utils/home'
+import { targets } from '@/settings'
 import EmptyState from '@/components/stats/EmptyState.vue'
 import SectionHead from '@/components/stats/SectionHead.vue'
-import TimeSeriesChart, { type ChartSeries, type GoalLine } from '@/components/charts/TimeSeriesChart.vue'
+import TimeSeriesChart, { type ChartSeries } from '@/components/charts/TimeSeriesChart.vue'
 import WeeklyBarsChart from '@/components/charts/WeeklyBarsChart.vue'
 import StackedShareChart from '@/components/charts/StackedShareChart.vue'
 import RouteHeatmap from '@/components/RouteHeatmap.vue'
-import { WalkOutline, TrophyOutline, WarningOutline, PulseOutline } from '@vicons/ionicons5'
+import { WalkOutline, TrophyOutline, WarningOutline } from '@vicons/ionicons5'
 import { PULSE_ZONES, timeInZones } from '@/utils/analysis'
 import { bests, hrSettings, ramp, running, runKmByWeek, runSessions, activities, activityIndex, today, workouts } from '@/stats'
 import { easyHrCap } from '@/settings'
@@ -37,11 +40,7 @@ import {
 	weekWindows, actDate, actSport, aerobicPacePoints, rollingMedianLine, rollingWeeklyAverage,
 	referenceHR, REF_HRR, periods, inPeriod, median,
 } from '@/utils/progress'
-import { currentFitness, currentVdot, fitnessLine, trackedTargets, vdotSamples, vdotTrend } from '@/fitness'
-import { distanceGoals } from '@/settings'
-import {
-	DISTANCES, DISTANCE_LABELS, equivalentTimes, fmtTime, type DistanceKey,
-} from '@/utils/vdot'
+import { fmtTime } from '@/utils/vdot'
 
 // Colours are CSS variables, not resolved values: the SVG reads them live, so
 // the charts follow the theme without being rebuilt.
@@ -50,7 +49,6 @@ const RUN = 'var(--color-running-primary)'
 /** Runs with GPS behind them — the only ones the heatmap can draw. */
 const mappedRuns = computed(() =>
 	activities.value.filter(a => actSport(a).includes('run') && (a?.map?.polyline || a?.map?.summary_polyline)))
-const showRaceDetail = ref(false)
 
 // ─── habits ───────────────────────────────────────────────────────────────────
 
@@ -64,22 +62,19 @@ const habits = computed(() => runHabits(
 	format(subDays(today.value, 28), 'yyyy-MM-dd'),
 ))
 
-// ─── rolling bests ────────────────────────────────────────────────────────────
+// ─── habits and best efforts, for the compact rows ───────────────────────────────
 
-const bestRows = computed(() => bests.value.map(b => {
-	const delta = b.current !== null && b.previous !== null ? b.current - b.previous : null
-	return {
-		...b,
-		currentLabel: b.current === null ? '—' : fmtTime(b.current),
-		allTimeLabel: b.allTime === null ? '—' : fmtTime(b.allTime),
-		deltaLabel: delta === null || delta === 0
-			? null
-			: delta < 0
-				? `${fmtTime(Math.abs(delta))} faster than the 90 days before`
-				: `${fmtTime(delta)} off the previous 90 days`,
-		improving: delta !== null && delta < 0,
-	}
-}))
+const habitChips = computed<ChipExtra[]>(() => {
+	const h = habits.value, out: ChipExtra[] = []
+	if (h.easy.of) out.push({ key: 'easy', label: 'Easy runs kept easy', value: `${h.easy.ok} of ${h.easy.of}`, good: h.easy.ok >= h.easy.of * 0.8, note: `heart rate under ${easyHrCap.value} bpm` })
+	if (h.long.of) out.push({ key: 'long', label: 'Long runs in full', value: `${h.long.ok} of ${h.long.of}`, good: h.long.ok >= h.long.of * 0.8, note: 'start slower, finish the distance' })
+	return out
+})
+
+const ladderGoal = computed(() => pickMainGoal(targets.value, format(today.value, 'yyyy-MM-dd')))
+const ladder = computed(() => (ladderGoal.value ? effortLadder(bests.value, ladderGoal.value.neededVdot) : []))
+
+// ─── rolling bests ────────────────────────────────────────────────────────────
 
 // ─── heart-rate zones ─────────────────────────────────────────────────────────
 
@@ -147,29 +142,6 @@ function vo2Band(v: number): string {
 	return 'building a base'
 }
 
-// ─── race readiness ───────────────────────────────────────────────────────────
-
-const equivalents = computed(() => {
-	if (currentVdot.value === null) return []
-	const equiv = equivalentTimes(currentVdot.value)
-	return (Object.keys(DISTANCES) as DistanceKey[]).map(key => {
-		const goal = distanceGoals[DISTANCES[key]]?.secs ?? null
-		const delta = goal !== null ? equiv[key] - goal : null
-		return {
-			key,
-			label: DISTANCE_LABELS[key],
-			predicted: fmtTime(equiv[key]),
-			goal: goal === null ? null : fmtTime(goal),
-			ahead: delta !== null && delta <= 0,
-			deltaLabel: delta === null
-				? null
-				: delta <= 0 ? `${fmtTime(Math.abs(delta))} ahead` : `${fmtTime(delta)} to find`,
-		}
-	})
-})
-
-const vdotHasData = computed(() => vdotSamples.value.length >= 3)
-
 // ─── charts ───────────────────────────────────────────────────────────────────
 // Each chart is plain reactive data. The components re-render and animate when
 // it changes, so there's no build/destroy lifecycle to keep in step any more.
@@ -192,22 +164,6 @@ const paceSeries = computed<ChartSeries[]>(() => [
 ])
 const fmtPaceTick = (v: number) => fmtTime(Math.round(v))
 
-const vdotSeries = computed<ChartSeries[]>(() => [
-	{
-		key: 'sample', label: 'Each run (races ringed)', kind: 'dots', color: RUN, size: 7,
-		points: vdotSamples.value.map(s => ({
-			x: t(s.date), y: s.vdot, note: s.label, emphasis: s.source === 'race',
-		})),
-	},
-	{
-		key: 'line', label: 'Fitness (best of last 90 days)', kind: 'line', color: 'var(--primary-color)', width: 2.25, connectGaps: true,
-		points: fitnessLine.value.map(p => ({ x: t(p.date), y: p.vdot })),
-	},
-])
-
-const GOAL_COLORS = ['var(--success-color)', 'var(--warning-color)', 'var(--text-secondary)']
-const vdotGoals = computed<GoalLine[]>(() =>
-	trackedTargets.value.slice(0, 3).map((g, i) => ({ label: `${g.name} · ${g.neededVdot}`, value: g.neededVdot, color: GOAL_COLORS[i] })))
 </script>
 
 <template>
@@ -222,117 +178,74 @@ const vdotGoals = computed<GoalLine[]>(() =>
 		/>
 
 		<template v-else>
-			<SectionHead title="Volume" note="last 12 weeks" />
-			<section class="stat-panel stat-card">
-				<div class="stat-head"><h3>Weekly distance</h3></div>
-				<WeeklyBarsChart
-					:labels="volumeWeeks.map(w => w.label)"
-					:totals="runKmByWeek"
-					:average="volumeAverage"
-					:color="RUN"
-					unit="km"
-				/>
-				<p class="stat-note">{{ ramp.message }}</p>
-			</section>
-
-			<SectionHead
-				title="Aerobic pace"
-				:note="refBpm ? `every steady run, rescaled to ${refBpm} bpm` : 'pace for the same heart rate'"
-			/>
-			<section v-if="pacePoints.length >= 2" class="stat-panel stat-card">
-				<div class="stat-head">
-					<h3>Pace at {{ refBpm }} bpm</h3>
-					<span
-						v-if="vo2Current"
-						class="stat-badge"
-						title="Estimated from the same pace and heart-rate model — read it as a trend, not a lab result"
-					>
-						<span class="b-lbl">VO₂max est.</span>
-						<span class="mono">{{ vo2Current }}</span>
-						<span class="b-lbl">{{ vo2Band(vo2Current) }}</span>
-					</span>
+			<SectionHead title="Getting faster" :note="refBpm ? `pace at ${refBpm} bpm, and the kilometres behind it` : 'kilometres per week'" />
+			<section class="stat-panel stat-card hero">
+				<template v-if="pacePoints.length >= 2">
+					<div class="stat-head">
+						<h3>Pace at {{ refBpm }} bpm</h3>
+						<span v-if="vo2Current" class="stat-badge" title="Estimated from the same pace and heart-rate model: read it as a trend, not a lab result">
+							<span class="b-lbl">VO₂max est.</span><span class="mono">{{ vo2Current }}</span><span class="b-lbl">{{ vo2Band(vo2Current) }}</span>
+						</span>
+					</div>
+					<TimeSeriesChart
+						:series="paceSeries"
+						:y-format="fmtPaceTick"
+						:height="260"
+						:progress="{ series: 'median', better: 'down', words: ['faster', 'slower'], format: (d: number) => `${Math.round(d)} s/km`, flat: 2 }"
+						reverse-y
+						date-format="EEE d MMM yyyy"
+					/>
+				</template>
+				<p v-else class="stat-note">Record runs with heart rate and a pace line appears here: it shows whether you get faster for the same effort.</p>
+				<div class="hero-bars">
+					<WeeklyBarsChart
+						:labels="volumeWeeks.map(w => w.label)"
+						:totals="runKmByWeek"
+						:average="volumeAverage"
+						:color="RUN"
+						:height="150"
+						unit="km"
+					/>
 				</div>
-				<TimeSeriesChart
-					:series="paceSeries"
-					:y-format="fmtPaceTick"
-					:y-label="`min/km at ${refBpm} bpm`"
-					:progress="{ series: 'median', better: 'down', words: ['faster', 'slower'], format: (d: number) => `${Math.round(d)} s/km`, flat: 2 }"
-					reverse-y
-					date-format="EEE d MMM yyyy"
-				/>
 				<HowItWorks>
 					<p>
-						Each dot is a steady run of 15+ minutes, its pace rescaled to what it would have been at
-						{{ refBpm }} bpm — so an easy jog and a steadier long run land on the same scale. The line is
-						the median of the 28 days up to each point, and it rising means you're faster for the same
-						effort. Hard sessions and very short runs are left out.
+						Each dot is a steady run of 15 minutes or more, its pace rescaled to what it would have been at
+						{{ refBpm }} bpm, so an easy jog and a steadier long run land on the same scale. The line is the
+						median of the 28 days up to each point: rising means faster for the same effort. Below it, the
+						distance that made it happen. {{ ramp.message }}
+					</p>
+				</HowItWorks>
+			</section>
+
+			<div v-if="ramp.verdict === 'sharp'" class="stat-banner warn">
+				<n-icon :component="WarningOutline" />
+				<span>{{ ramp.message }}</span>
+			</div>
+
+			<SectionHead title="This month" note="last 28 days against the 28 before" />
+			<MetricChips :metrics="running.metrics" :extra="habitChips" />
+			<p v-if="hrSettings.maxHR && hrSettings.inferred" class="stat-note">
+				Heart-rate figures use a max HR of {{ hrSettings.maxHR }} bpm, taken from your recordings. If you know your
+				real max, set it in <router-link to="/profile" class="stat-inline-link">Profile</router-link>.
+			</p>
+
+			<SectionHead title="Best efforts" :note="ladderGoal ? `fastest inside any run, against ${ladderGoal.name}` : 'fastest inside any run, last 90 days'" />
+			<section v-if="ladder.length" class="stat-panel stat-card">
+				<EffortLadder :rows="ladder" :goal-name="ladderGoal!.name" :color="RUN" />
+				<HowItWorks>
+					<p>
+						Bars are your fastest stretch of each distance inside any run in the last 90 days. The green mark is
+						what the fitness for {{ ladderGoal!.name }} ({{ fmtTime(ladderGoal!.goalTimeSecs) }}) would run at that
+						distance on a flat road. A bar past the mark means you already run that pace.
 					</p>
 				</HowItWorks>
 			</section>
 			<EmptyState
 				v-else
 				bare
-				:icon="PulseOutline"
-				title="Needs runs with heart rate"
-				body="Import runs recorded with a heart rate monitor. Every steady run of 15 minutes or more adds a point, and the line shows whether you're getting faster for the same effort."
-			/>
-
-			<template v-if="habits.easy.of || habits.long.of">
-				<SectionHead title="Habits" note="last 4 weeks" />
-				<section class="habit-grid">
-					<div v-if="habits.easy.of" class="stat-panel stat-card">
-						<div class="stat-head"><h3>Easy runs kept easy</h3></div>
-						<div class="habit-value mono" :class="{ low: habits.easy.ok < habits.easy.of * 0.8 }">
-							{{ habits.easy.ok }} / {{ habits.easy.of }}
-						</div>
-						<p class="stat-note">Average heart rate at or under {{ easyHrCap }} bpm. Slow down until it is.</p>
-					</div>
-					<div v-if="habits.long.of" class="stat-panel stat-card">
-						<div class="stat-head"><h3>Long runs run in full</h3></div>
-						<div class="habit-value mono" :class="{ low: habits.long.ok < habits.long.of * 0.8 }">
-							{{ habits.long.ok }} / {{ habits.long.of }}
-						</div>
-						<p class="stat-note">Finished at the planned distance. Start slower rather than stopping early.</p>
-					</div>
-				</section>
-			</template>
-
-			<SectionHead title="Progress" note="last 28 days vs the 28 before" />
-			<section class="metric-grid">
-				<MetricCard v-for="m in running.metrics" :key="m.key" :metric="m" />
-			</section>
-
-			<p v-if="hrSettings.maxHR && hrSettings.inferred" class="stat-note">
-				Heart-rate figures use a max HR of {{ hrSettings.maxHR }} bpm, taken from your recordings.
-				If you know your real max, set it in <router-link to="/profile" class="stat-inline-link">Profile</router-link>
-				— zones, training load and pace-at-heart-rate all depend on it.
-			</p>
-
-			<!-- Ramp guardrail: progress that gets you injured isn't progress. -->
-			<div v-if="ramp.verdict === 'sharp'" class="stat-banner warn">
-				<n-icon :component="WarningOutline" />
-				<span>{{ ramp.message }}</span>
-			</div>
-
-			<SectionHead title="Best efforts" note="fastest inside any run — no race needed" />
-			<section v-if="bestRows.length" class="best-grid">
-				<div v-for="b in bestRows" :key="b.name" class="stat-panel best-card" :class="{ pb: b.freshPB }">
-					<div class="best-top">
-						<span class="best-name"><n-icon :component="TrophyOutline" /> {{ b.name }}</span>
-						<span v-if="b.freshPB" class="pb-tag">PB</span>
-					</div>
-					<span class="best-value mono">{{ b.currentLabel }}</span>
-					<span class="best-sub">last 90 days</span>
-					<span v-if="b.deltaLabel" class="best-delta" :class="{ good: b.improving }">{{ b.deltaLabel }}</span>
-					<span v-else-if="b.allTime !== null" class="best-delta muted">all-time {{ b.allTimeLabel }}</span>
-				</div>
-			</section>
-			<EmptyState
-				v-else
-				bare
 				:icon="TrophyOutline"
-				title="No best efforts recorded yet"
-				body="These come from imported .fit/.gpx files — the app finds your fastest 1 km, 5 km and 10 km inside every run, so they improve from ordinary training."
+				title="No best efforts yet"
+				body="Import runs from a watch: the app finds your fastest 1 km, 5 km and 10 km inside each one, and adds a race goal to compare them with."
 			/>
 
 			<template v-if="zonesHaveData">
@@ -369,81 +282,6 @@ const vdotGoals = computed<GoalLine[]>(() =>
 				</section>
 			</template>
 
-			<!-- Race readiness. Real, but it only moves when you race, so it sits
-			     behind a disclosure rather than leading the page. -->
-			<SectionHead title="Race readiness" note="what you could race today">
-				<template #aside>
-					<button class="stat-link-btn" @click="showRaceDetail = !showRaceDetail">
-						{{ showRaceDetail ? 'Hide detail' : 'Show detail' }}
-					</button>
-				</template>
-			</SectionHead>
-
-			<section v-if="currentFitness" class="stat-panel readiness">
-				<div class="readiness-top">
-					<div>
-						<span class="r-lbl">Current VDOT</span>
-						<span class="r-val mono">{{ currentFitness.vdot }}</span>
-					</div>
-					<span class="r-source">
-						{{ currentFitness.source === 'override' ? 'set manually' : `from ${currentFitness.label}` }}
-						<template v-if="vdotTrend !== null"> · {{ vdotTrend > 0 ? '+' : '' }}{{ vdotTrend }}/month</template>
-					</span>
-				</div>
-				<div v-if="equivalents.length" class="equiv-row">
-					<div v-for="e in equivalents" :key="e.key" class="equiv-cell">
-						<span class="equiv-lbl">{{ e.label }}</span>
-						<span class="equiv-val mono">{{ e.predicted }}</span>
-						<span v-if="e.deltaLabel" class="equiv-delta" :class="e.ahead ? 'good' : 'off'">{{ e.deltaLabel }}</span>
-					</div>
-				</div>
-				<HowItWorks>
-					<p>
-						VDOT answers "what could I race today". It's a trailing best, so it only moves when
-						you race or run something genuinely hard — that's why it's down here and not at the
-						top. The metrics above are the ones that respond to a normal training week.
-					</p>
-				</HowItWorks>
-			</section>
-			<EmptyState
-				v-else
-				bare
-				:icon="TrophyOutline"
-				title="No race prediction yet"
-				body="Log a race result or record a hard effort and a predicted finish time appears here."
-				action-label="Add a race"
-				action-to="/goals?focus=races"
-			/>
-
-			<template v-if="showRaceDetail">
-				<section v-if="trackedTargets.length" class="goal-grid">
-					<div v-for="t in trackedTargets" :key="t.key" class="stat-panel goal-card" :class="{ reached: t.progress.gap <= 0 }">
-						<div class="gc-head">
-							<span class="gc-name">{{ t.name }}</span>
-							<span v-if="t.date === null" class="gc-when muted">someday</span>
-							<span v-else-if="t.progress.daysOut !== null && t.progress.daysOut >= 0" class="gc-when">{{ t.progress.daysOut }} days</span>
-							<span v-else class="gc-when muted">past</span>
-						</div>
-						<div class="gc-target mono">{{ fmtTime(t.goalTimeSecs) }}</div>
-						<div class="gc-vdots"><span>you {{ t.progress.currentVdot }}</span><span>needs {{ t.neededVdot }}</span></div>
-						<p v-if="t.progress.gap <= 0" class="gc-verdict good">Already there — {{ Math.abs(t.progress.gap) }} VDOT to spare.</p>
-						<p v-else-if="t.progress.onTrack === true" class="gc-verdict good">On track. Trend projects {{ t.progress.projectedVdot }} by then.</p>
-						<p v-else-if="t.progress.onTrack === false" class="gc-verdict off">Behind — trend arrives {{ t.progress.projectedShortfall }} VDOT short.</p>
-						<p v-else class="gc-verdict muted">Needs {{ t.progress.gap }} more VDOT.</p>
-					</div>
-				</section>
-
-				<section v-if="vdotHasData" class="stat-panel stat-card vdot-card">
-					<div class="stat-head"><h3>VDOT over time</h3><span class="hint">races ringed</span></div>
-					<TimeSeriesChart
-						:series="vdotSeries"
-						:goals="vdotGoals"
-						:y-format="(v: number) => (Math.round(v * 10) / 10).toString()"
-						y-label="VDOT"
-						:progress="{ series: 'line', better: 'up', words: ['higher', 'lower'], format: (d: number) => `${d.toFixed(1)} VDOT`, flat: 0.2 }"
-					/>
-				</section>
-			</template>
 		</template>
 	</div>
 </template>
@@ -457,10 +295,6 @@ const vdotGoals = computed<GoalLine[]>(() =>
 .habit-value.low { color: var(--warning-color); }
 
 /* Best efforts */
-.best-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-.best-card { padding: 13px 15px; display: flex; flex-direction: column; gap: 3px; }
-.best-card.pb { border-color: color-mix(in srgb, var(--success-color) 45%, transparent); }
-.best-top { display: flex; align-items: center; justify-content: space-between; }
 .best-name {
 	display: inline-flex; align-items: center; gap: 6px;
 	font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;
@@ -470,45 +304,8 @@ const vdotGoals = computed<GoalLine[]>(() =>
 	color: var(--success-color); background: var(--success-soft);
 	padding: 2px 7px; border-radius: 999px;
 }
-.best-value { font-size: 1.35rem; font-weight: 600; color: var(--text-color); }
-.best-sub { font-size: 0.7rem; color: var(--text-muted); }
-.best-delta { font-size: 0.74rem; color: var(--text-muted); margin-top: 3px; }
-.best-delta.good { color: var(--success-color); }
 
 .vdot-card { margin-top: 12px; }
 
-/* Race readiness */
-.readiness { padding: 15px 17px; }
-.readiness-top {
-	display: flex; align-items: baseline; justify-content: space-between;
-	gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
-}
-.r-lbl { font-size: 0.72rem;  color: var(--text-muted); margin-right: 9px; }
-.r-val { font-size: 1.5rem; font-weight: 600; color: var(--text-color); }
-.r-source { font-size: 0.78rem; color: var(--text-muted); }
-
-.equiv-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
-.equiv-cell {
-	display: flex; flex-direction: column; gap: 2px;
-	padding: 9px 11px; background: var(--surface-2); border-radius: var(--radius-sm);
-}
-.equiv-lbl { font-size: 0.7rem; color: var(--text-muted); }
-.equiv-val { font-size: 1rem; font-weight: 600; color: var(--text-color); }
-.equiv-delta { font-size: 0.74rem; color: var(--text-muted); }
-.equiv-delta.good { color: var(--success-color); }
-
-/* Goal cards */
-.goal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
-.goal-card { padding: 13px 15px; display: flex; flex-direction: column; gap: 6px; }
-.goal-card.reached { border-color: color-mix(in srgb, var(--success-color) 40%, transparent); }
-.gc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.gc-name { font-weight: 600; font-size: 0.88rem; color: var(--text-color); }
-.gc-when { font-size: 0.72rem; color: var(--text-secondary); }
-.gc-target { font-size: 1.25rem; font-weight: 600; color: var(--text-color); }
-.gc-vdots { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-muted); }
-.gc-verdict { margin: 2px 0 0; font-size: 0.76rem; line-height: 1.45; }
-.gc-verdict.good { color: var(--success-color); }
-.gc-verdict.off { color: var(--warning-color); }
-.gc-verdict.muted { color: var(--text-muted); }
-.muted { color: var(--text-muted); }
+.hero-bars { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color); }
 </style>

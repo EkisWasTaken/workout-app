@@ -1,6 +1,7 @@
 /** The decisions behind the Home page, kept pure so they can be tested. */
 import { parseISO } from 'date-fns'
 import type { BestPoint } from './fitness'
+import { raceTimeFromVdot } from './vdot'
 import type { Target, Workout } from '@/types'
 
 type Dated = Target & { date: string }
@@ -43,6 +44,49 @@ export function goalPath(line: BestPoint[], current: number, goal: Dated, today:
 		{ x: end, y: goal.neededVdot },
 	].sort((a, b) => a.x - b.x)
 	return { actual, path, milestones }
+}
+
+const DAY = 86_400_000
+const median = (v: number[]) => {
+	const s = [...v].sort((a, b) => a - b)
+	return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null
+}
+/** Median aerobic pace in the 28 days up to a date; null with fewer than two runs. */
+function paceAround(pace: { date: string; paceSec: number }[], date: string) {
+	const end = at(date), from = end - 28 * DAY
+	const v = pace.filter(p => at(p.date) <= end && at(p.date) > from).map(p => p.paceSec)
+	return v.length >= 2 ? median(v) : null
+}
+
+/** How far easy-run improvement alone may move the estimate, either way. */
+const EASY_RUN_RANGE: [number, number] = [0.95, 1.08]
+
+/**
+ * Fitness that moves with ordinary training. Each point starts from the best
+ * hard effort of the last 90 days and scales it by how much faster your steady
+ * runs have become at the same heart rate since that effort. A new hard effort
+ * resets it; without heart-rate data it is the hard effort alone.
+ */
+export function estimatedFitness(line: BestPoint[], pace: { date: string; paceSec: number }[]) {
+	return line.map(p => {
+		const then = paceAround(pace, p.sourceDate), now = paceAround(pace, p.date)
+		const ratio = then && now ? Math.min(EASY_RUN_RANGE[1], Math.max(EASY_RUN_RANGE[0], then / now)) : 1
+		return { x: at(p.date), y: Math.round(p.vdot * ratio * 10) / 10, source: p.sourceDate }
+	})
+}
+
+const LADDER: Record<string, number> = { '1 km': 1000, '5 km': 5000, '10 km': 10000, 'Half marathon': 21097.5, Marathon: 42195 }
+/** Goal sits at this share of the track, so beating it still has room to show. */
+const GOAL_AT = 85
+
+/** Your best times at each distance against what the goal's fitness would run there. */
+export function effortLadder(bests: { name: string; current: number | null }[], neededVdot: number) {
+	return bests
+		.filter((b): b is { name: string; current: number } => b.current !== null && b.name in LADDER)
+		.map(b => {
+			const goalSecs = raceTimeFromVdot(neededVdot, LADDER[b.name])
+			return { name: b.name, secs: b.current, goalSecs, gapSecs: b.current - goalSecs, fillPct: Math.min(100, (goalSecs / b.current) * GOAL_AT) }
+		})
 }
 
 /** What one tap on a session's check circle writes. */

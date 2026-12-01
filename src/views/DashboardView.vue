@@ -2173,6 +2173,7 @@ watch(() => route.query.open, open => {
   if (open === 'import') showActivityImport.value = true;
   else if (open === 'plan') showBuildPlan.value = true;
   else if (open === 'add') openAddWorkoutModal(null);
+  else if (open === 'weight') showLogWeightModal.value = true;
   else if (open === 'log') { pendingLogId.value = Number(route.query.id); openPendingLog(); }
   const { open: _drop, id: _id, ...rest } = route.query;
   router.replace({ query: rest });
