@@ -95,8 +95,8 @@ function template(d: Row | undefined) {
 		<p v-if="trend" class="wb-trend" :class="trend.kind">
 			<span aria-hidden="true">{{ trend.kind === 'better' ? '↑' : trend.kind === 'down' ? '↓' : '→' }}</span>
 			{{ trend.text }}
-			<span class="wb-trend-sub">{{ fmt(trend.recent) }} {{ unit }}/wk lately</span>
 		</p>
+		<span v-if="trend" class="wb-trend-sub">{{ fmt(trend.recent) }} {{ unit }}/wk lately</span>
 		<div class="vc-head">
 			<span class="vc-unit">{{ unit }} per week</span>
 			<ul class="vc-legend">
@@ -158,5 +158,5 @@ function template(d: Row | undefined) {
 	font-size: 0.86rem; font-weight: 600; color: var(--text-secondary); background: var(--surface-2);
 }
 .wb-trend.better { color: var(--success-color); background: var(--success-soft); }
-.wb-trend-sub { font-weight: 400; color: var(--text-muted); }
+.wb-trend-sub { margin-left: 10px; font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
 </style>

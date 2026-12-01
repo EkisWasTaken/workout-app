@@ -20,6 +20,7 @@ import { NIcon } from 'naive-ui'
 import { parseISO } from 'date-fns'
 import MetricChips, { type ChipExtra } from '@/components/stats/MetricChips.vue'
 import EffortLadder from '@/components/stats/EffortLadder.vue'
+import GoalClimb from '@/components/home/GoalClimb.vue'
 import { effortLadder, pickMainGoal } from '@/utils/home'
 import { targets } from '@/settings'
 import EmptyState from '@/components/stats/EmptyState.vue'
@@ -178,6 +179,9 @@ const fmtPaceTick = (v: number) => fmtTime(Math.round(v))
 		/>
 
 		<template v-else>
+			<SectionHead title="Road to your goal" note="estimated race time, and what is still needed" />
+			<GoalClimb :today="format(today, 'yyyy-MM-dd')" />
+
 			<SectionHead title="Getting faster" :note="refBpm ? `pace at ${refBpm} bpm, and the kilometres behind it` : 'kilometres per week'" />
 			<section class="stat-panel stat-card hero">
 				<template v-if="pacePoints.length >= 2">
@@ -191,6 +195,8 @@ const fmtPaceTick = (v: number) => fmtTime(Math.round(v))
 						:series="paceSeries"
 						:y-format="fmtPaceTick"
 						:height="260"
+						:default-days="91"
+						robust
 						:progress="{ series: 'median', better: 'down', words: ['faster', 'slower'], format: (d: number) => `${Math.round(d)} s/km`, flat: 2 }"
 						reverse-y
 						date-format="EEE d MMM yyyy"

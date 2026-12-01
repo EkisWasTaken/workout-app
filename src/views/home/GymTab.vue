@@ -89,6 +89,7 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 					<li v-for="m in muscles" :key="m.muscle" class="muscle-row">
 						<span class="muscle-name">{{ m.muscle }}</span>
 						<span class="muscle-track" aria-hidden="true">
+							<span class="muscle-min" :style="{ left: (m.target[0] / m.target[1]) * 100 + '%' }" />
 							<span class="muscle-fill" :class="{ low: m.sets < m.target[0] }"
 								:style="{ width: Math.min(100, (m.sets / m.target[1]) * 100) + '%' }" />
 						</span>
@@ -235,8 +236,9 @@ const fmtT = (v: number | null) => (v === null ? null : `${v.toFixed(2)} t`)
 .next-gym { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--primary-color); }
 .muscle-row { display: grid; grid-template-columns: 84px 1fr 74px; align-items: center; gap: 10px; font-size: 0.8rem; }
 .muscle-name { text-transform: capitalize; color: var(--text-secondary); }
-.muscle-track { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.muscle-fill { display: block; height: 100%; background: var(--color-gym-primary); }
+.muscle-track { position: relative; height: 8px; border-radius: 999px; background: var(--surface-2); }
+.muscle-min { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--text-muted); }
+.muscle-fill { display: block; height: 100%; border-radius: inherit; background: var(--color-gym-primary); }
 .muscle-fill.low { background: var(--warning-color); }
 .muscle-num { font-size: 0.74rem; color: var(--text-muted); text-align: right; }
 .lift-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }

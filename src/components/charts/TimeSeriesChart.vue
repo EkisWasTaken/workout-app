@@ -43,6 +43,8 @@ export interface ChartSeries {
 	size?: number
 	/** Shade the ground under a line. */
 	area?: boolean
+	/** Straight segments instead of the smoothed curve, for a plan rather than data. */
+	straight?: boolean
 }
 
 /** A shaded horizontal stripe, e.g. the healthy range of a value. */
@@ -92,6 +94,10 @@ const props = withDefaults(defineProps<{
 	/** Offer the 3M / 6M / 1Y buttons. */
 	ranges?: boolean
 	bands?: Band[]
+	/** Start on this many days instead of everything (the range buttons still offer All). */
+	defaultDays?: number | null
+	/** Let stray dots fall off the top or bottom so the line keeps the height. */
+	robust?: boolean
 }>(), {
 	goals: () => [],
 	height: 230,
@@ -103,6 +109,8 @@ const props = withDefaults(defineProps<{
 	progress: null,
 	ranges: true,
 	bands: () => [],
+	defaultDays: null,
+	robust: false,
 })
 
 type Row = { x: number; [k: string]: number | string | boolean | undefined }
@@ -133,13 +141,13 @@ const rows = computed<Row[]>(() => {
 const DAY = 86_400_000
 const RANGES = [{ label: '3M', days: 91 }, { label: '6M', days: 182 }, { label: '1Y', days: 365 }]
 /** null = everything. */
-const rangeDays = ref<number | null>(null)
+const rangeDays = ref<number | null>(props.defaultDays)
 const spanDays = computed(() => {
 	const r = rows.value
 	return r.length > 1 ? (r[r.length - 1].x - r[0].x) / DAY : 0
 })
 /** Only the ranges that would actually show less than everything. */
-const rangeOptions = computed(() => (props.ranges ? RANGES.filter(r => r.days < spanDays.value * 0.9) : []))
+const rangeOptions = computed(() => (props.ranges ? RANGES.filter(r => r.days < spanDays.value * 0.9 || r.days === props.defaultDays) : []))
 const cutoff = computed(() => {
 	const r = rows.value
 	return rangeDays.value && r.length ? r[r.length - 1].x - rangeDays.value * DAY : -Infinity
@@ -214,7 +222,14 @@ const xDomain = computed<[number, number] | undefined>(() => {
 })
 
 const yDomain = computed(() => {
-	const vals = props.series.flatMap(s => s.points.filter(p => p.x >= cutoff.value).map(p => p.y).filter((v): v is number => v !== null))
+	const inRange = (s: ChartSeries) => s.points.filter(p => p.x >= cutoff.value).map(p => p.y).filter((v): v is number => v !== null)
+	const vals = props.series.flatMap(s => {
+		const v = inRange(s)
+		if (!props.robust || s.kind !== 'dots' || v.length < 10) return v
+		// The middle 90%: one heat-wave jog should not flatten everyone else.
+		const sorted = [...v].sort((a, b) => a - b)
+		return [sorted[Math.floor(v.length * 0.05)], sorted[Math.ceil(v.length * 0.95) - 1]]
+	})
 	vals.push(...props.goals.map(g => g.value))
 	if (props.zeroBased) vals.push(0)
 	const d = paddedDomain(vals)
@@ -298,16 +313,6 @@ const legendItems = computed(() => [
 				:color="b.color"
 				:opacity="0.13"
 			/>
-			<VisPlotline
-				v-for="b in bands"
-				:key="'band-label-' + b.label"
-				axis="y"
-				:value="bandBottom(b)"
-				color="transparent"
-				:label-text="b.label"
-				label-position="top-right"
-				:label-color="b.color"
-			/>
 			<VisArea
 				v-for="s in areas"
 				:key="'area-' + s.key"
@@ -345,7 +350,7 @@ const legendItems = computed(() => [
 				:color="s.color"
 				:line-width="s.width ?? 2"
 				:line-dash-array="s.dash"
-				curve-type="monotoneX"
+				:curve-type="s.straight ? 'linear' : 'monotoneX'"
 				:interpolate-missing-data="!!s.connectGaps"
 			/>
 			<VisScatter

@@ -487,7 +487,7 @@ const weekTiles = computed<WeekTile[]>(() => {
 			value: `${last.weight} kg`,
 			note: age !== null && age > 14 ? `last weighed ${age} days ago` : left === null ? 'latest weigh-in'
 				: left > 0.05 ? `${left} kg to your goal` : 'at your goal',
-			pct: goal !== null && first > goal ? Math.max(0, ((first - last.weight) / (first - goal)) * 100) : null,
+			pct: age !== null && age <= 14 && goal !== null && first > goal ? Math.max(0, ((first - last.weight) / (first - goal)) * 100) : null,
 		})
 	}
 	return out.filter(t => sportTabs.value.some(s => s.key === t.tab) || t.tab === 'fitness' || t.tab === 'body')
@@ -791,11 +791,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			<span v-for="p in recentPRs" :key="p" class="pr-banner-chip">{{ p }}</span>
 		</div>
 
-		<!-- The goal and the week lead. On a phone today's session comes first. -->
-		<div class="overview">
-			<GoalClimb :today="todayStr" />
-			<WeekTiles :tiles="weekTiles" />
-		</div>
+
 			<!-- The day and its week on the left, the race they build towards on the
 			     right. Neither column is wide enough to earn a full row on a laptop. -->
 			<div class="board">
@@ -969,6 +965,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			</div>
 
 			<div class="board-stack">
+			<GoalClimb :today="todayStr" compact />
 			<section v-if="nextRace" class="hero" :class="{ urgent: nextRaceDays !== null && nextRaceDays <= 14 }">
 				<div class="hero-left">
 					<span class="hero-kicker"><n-icon :component="FlagOutline" /> Next race</span>
@@ -1020,6 +1017,9 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			</section>
 			</div>
 			</div>
+
+			<SectionHead title="This week in numbers" />
+			<WeekTiles :tiles="weekTiles" />
 
 			<div v-if="ramp.verdict === 'sharp'" class="stat-banner warn">
 				<n-icon :component="WarningOutline" />
@@ -1192,15 +1192,6 @@ a.ob-label:hover { text-decoration: underline; }
 /* One column flow lets a phone put today's card above the charts. */
 .today-content { display: flex; flex-direction: column; }
 @media (max-width: 768px) {
-	/* Today's session, then the charts, then the rest of the week. */
-	.today-content { gap: 14px; }
-	.today-content > .board, .today-content .board-stack { display: contents; }
-	.today-content > .pr-banner { order: -3; }
-	.today-content .today-card { order: -2; }
-	.today-content > .overview { order: -1; }
-	.today-content > .overview > * { margin-bottom: 14px; }
-	.today-content > .overview > *:last-child { margin-bottom: 0; }
-	.today-content .board-stack > * , .today-content > .pr-banner { margin: 0; }
 	.today-session { flex-wrap: wrap; }
 	.today-session .ts-body { flex-basis: calc(100% - 30px); }
 	.today-session .ts-actions { flex-direction: row; flex-wrap: wrap; width: 100%; }

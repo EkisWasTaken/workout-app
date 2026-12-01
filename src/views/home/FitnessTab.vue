@@ -19,27 +19,40 @@ import { load, loaded } from '@/stats'
 
 const t = (d: string) => parseISO(d).getTime()
 
-const loadSeries = computed<ChartSeries[]>(() => {
+const loadSeries = computed<ChartSeries[]>(() => [{
+	key: 'fitness', label: 'Fitness', kind: 'line', color: 'var(--primary-color)', width: 3, area: true,
+	points: (load.value?.series ?? []).map(p => ({ x: t(p.date), y: p.fitness })),
+}])
+
+/** Status in words, and what to do about it this week. */
+const STATUS: Record<string, { word: string; advice: string }> = {
+	fresh: { word: 'Fresh', advice: 'You are rested. A good week to test yourself or race.' },
+	neutral: { word: 'Balanced', advice: 'Training enough to build, recovered enough to absorb it. Keep going.' },
+	building: { word: 'Building', advice: 'You are carrying fatigue on purpose. That builds fitness, but plan an easier week soon.' },
+	strained: { word: 'Overreaching', advice: 'Fatigue is well ahead of fitness. Take a few easy days before the next hard session.' },
+}
+
+/** The last 7 days against the six-week average, as a plain share. */
+const weekShare = computed(() => (load.value && load.value.fitness > 0 ? Math.round((load.value.fatigue / load.value.fitness) * 100) : 0))
+
+/** Fitness now against 13 weeks ago, in per cent. */
+const fitnessChange = computed(() => {
 	const s = load.value?.series ?? []
-	return [
-		{ key: 'fitness', label: 'Fitness', kind: 'line', color: 'var(--primary-color)', width: 2.5, points: s.map(p => ({ x: t(p.date), y: p.fitness })) },
-		{ key: 'fatigue', label: 'Fatigue', kind: 'line', color: 'var(--warning-color)', width: 1.5, dash: [4, 4], points: s.map(p => ({ x: t(p.date), y: p.fatigue })) },
-		{ key: 'form', label: 'Form', kind: 'line', color: 'var(--text-muted)', width: 1.25, points: s.map(p => ({ x: t(p.date), y: p.form })) },
-	]
+	const then = s[s.length - 92]?.fitness, now = s[s.length - 1]?.fitness
+	return then && now ? Math.round(((now - then) / then) * 100) : null
 })
 
 /** Where form usually sits, and what each stretch means for this week. */
 const FORM_BANDS: Band[] = [
 	{ from: 5, to: 100, color: 'var(--success-color)', label: 'Fresh' },
 	{ from: -10, to: 5, color: 'var(--text-secondary)', label: 'Balanced' },
-	{ from: -30, to: -10, color: 'var(--warning-color)', label: 'Building' },
-	{ from: -100, to: -30, color: 'var(--danger-color)', label: 'Overreaching' },
+	{ from: -25, to: -10, color: 'var(--warning-color)', label: 'Building' },
+	{ from: -100, to: -25, color: 'var(--danger-color)', label: 'Overreaching' },
 ]
 const formSeries = computed<ChartSeries[]>(() => [{
 	key: 'form', label: 'Form', kind: 'line', color: 'var(--primary-color)', width: 2.5,
 	points: (load.value?.series ?? []).slice(-91).map(p => ({ x: t(p.date), y: p.form })),
 }])
-const formWord = computed(() => ({ fresh: 'fresh', neutral: 'balanced', building: 'building' } as Record<string, string>)[load.value?.formLabel ?? ''] ?? 'tired')
 
 const recorded = computed(() => (load.value ? load.value.sessions - load.value.estimated : 0))
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -55,44 +68,59 @@ const sourceNote = computed(() => {
 
 <template>
 	<div class="stat-tab">
-		<SectionHead title="Fitness &amp; form" note="every sport — moves every day you train" />
-		<section v-if="load" class="stat-panel stat-card">
-			<div class="stat-head">
-				<h3>Training load</h3>
-				<div class="stat-badges">
-					<span class="stat-badge"><span class="b-lbl">Fitness</span><span class="mono">{{ Math.round(load.fitness) }}</span></span>
-					<span class="stat-badge"><span class="b-lbl">Fatigue</span><span class="mono">{{ Math.round(load.fatigue) }}</span></span>
-					<span class="stat-badge" :class="load.formLabel === 'fresh' ? 'good' : load.formLabel === 'neutral' ? '' : 'warn'">
-						<span class="b-lbl">Form</span><span class="mono">{{ Math.round(load.form) }}</span>
-					</span>
+		<template v-if="load">
+			<section class="stat-panel status-card" :class="load.formLabel">
+				<div class="status-top">
+					<span class="status-dot" aria-hidden="true" />
+					<div>
+						<span class="status-lbl">Training status</span>
+						<h2 class="status-word">{{ STATUS[load.formLabel].word }}</h2>
+					</div>
 				</div>
-			</div>
-			<!-- While fitness is still filling up from zero it rises whatever you do,
-			     so a "fitter" badge would be flattery; it appears once it means something. -->
-			<TimeSeriesChart
-				:series="loadSeries"
-				:y-format="(v: number) => String(Math.round(v))"
-				:progress="load.warmingUp ? null : { series: 'fitness', better: 'up', words: ['fitter', 'less fit'], format: (d: number) => `${Math.round(d)} points`, flat: 2 }"
-				date-format="EEE d MMM"
-			/>
-			<div v-if="load.warmingUp" class="stat-banner info">
-				<span>
-					Fitness starts from zero at your first session and takes about six weeks to settle, so
-					for now it rises whatever you do. Read the trend once you have two months of history.
-				</span>
-			</div>
-			<div class="form-block">
-				<div class="stat-head"><h3>Form</h3><span class="form-now" :class="load.formLabel">{{ Math.round(load.form) }}, {{ formWord }}</span></div>
-				<TimeSeriesChart :series="formSeries" :bands="FORM_BANDS" :height="170" :legend="false" :ranges="false"
-					:y-format="(v: number) => String(Math.round(v))" date-format="EEE d MMM" />
-			</div>
-			<p class="stat-note form-verdict">
-				<template v-if="load.formLabel === 'fresh'">You're rested — a good week to test yourself.</template>
-				<template v-else-if="load.formLabel === 'neutral'">You're balanced: training enough to build, recovered enough to absorb it.</template>
-				<template v-else-if="load.formLabel === 'building'">You're carrying real fatigue. That's how fitness is built, but don't hold it forever.</template>
-				<template v-else>Fatigue is running well ahead of fitness. Take an easy few days.</template>
-			</p>
-		</section>
+				<p class="status-advice">{{ STATUS[load.formLabel].advice }}</p>
+				<ul class="status-facts">
+					<li>
+						<span class="sf-val">{{ weekShare }}%</span>
+						<span class="sf-lbl">of your usual training in the last 7 days</span>
+					</li>
+					<li v-if="fitnessChange !== null">
+						<span class="sf-val" :class="{ up: fitnessChange > 0 }">{{ fitnessChange > 0 ? '+' : '' }}{{ fitnessChange }}%</span>
+						<span class="sf-lbl">fitness over the last 3 months</span>
+					</li>
+					<li>
+						<span class="sf-val">{{ load.sessions }}</span>
+						<span class="sf-lbl">sessions counted, every sport</span>
+					</li>
+				</ul>
+			</section>
+
+			<SectionHead title="Fitness" note="your average training over the last six weeks" />
+			<section class="stat-panel stat-card">
+				<TimeSeriesChart
+					:series="loadSeries"
+					:legend="false"
+					:height="230"
+					:default-days="182"
+					:y-format="(v: number) => String(Math.round(v))"
+					:progress="load.warmingUp ? null : { series: 'fitness', better: 'up', words: ['fitter', 'less fit'], format: (d: number) => `${Math.round(d)} points`, flat: 2 }"
+					date-format="EEE d MMM"
+				/>
+				<div v-if="load.warmingUp" class="stat-banner info">
+					<span>Fitness starts from zero at your first session and takes about six weeks to settle. Read the trend once you have two months of history.</span>
+				</div>
+			</section>
+
+			<SectionHead title="Freshness" note="how rested you are compared with your fitness" />
+			<section class="stat-panel stat-card">
+				<ul class="band-key">
+					<li v-for="b in [...FORM_BANDS].reverse()" :key="b.label" :class="{ on: STATUS[load.formLabel].word === b.label }">
+						<i :style="{ background: b.color }" />{{ b.label }}
+					</li>
+				</ul>
+				<TimeSeriesChart :series="formSeries" :bands="FORM_BANDS" :height="190" :legend="false" :ranges="false"
+					:y-format="(v: number) => (v > 0 ? '+' : '') + Math.round(v)" date-format="EEE d MMM" />
+			</section>
+		</template>
 		<EmptyState
 			v-else-if="loaded"
 			:icon="TrendingUpOutline"
@@ -131,11 +159,25 @@ const sourceNote = computed(() => {
 </template>
 
 <style scoped>
-.form-block { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color); }
-.form-now { font-size: 0.82rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
-.form-now.fresh { background: var(--success-soft); color: var(--success-color); }
-.form-now.building { background: var(--warning-soft); color: var(--warning-color); }
-.form-verdict { font-size: 0.92rem; color: var(--text-color); }
+.status-card { padding: 20px 22px; margin-top: 4px; --s: var(--text-secondary); }
+.status-card.fresh { --s: var(--success-color); }
+.status-card.building { --s: var(--warning-color); }
+.status-card.strained { --s: var(--danger-color); }
+.status-top { display: flex; align-items: center; gap: 14px; }
+.status-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--s); box-shadow: 0 0 0 6px color-mix(in srgb, var(--s) 22%, transparent); flex-shrink: 0; }
+.status-lbl { font-size: 0.78rem; color: var(--text-muted); }
+.status-word { margin: 0; font-family: var(--font-display); font-size: 2rem; font-weight: 700; color: var(--s); line-height: 1.1; }
+.status-advice { margin: 10px 0 16px; font-size: 0.95rem; color: var(--text-color); max-width: 60ch; }
+.status-facts { list-style: none; margin: 0; padding: 14px 0 0; border-top: 1px solid var(--border-color); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.status-facts li { display: flex; flex-direction: column; gap: 2px; }
+.sf-val { font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; color: var(--text-color); }
+.sf-val.up { color: var(--success-color); }
+.sf-lbl { font-size: 0.78rem; color: var(--text-muted); line-height: 1.35; }
+@media (max-width: 560px) { .status-facts { grid-template-columns: 1fr; } .status-word { font-size: 1.6rem; } }
+.band-key { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--text-muted); }
+.band-key li { display: inline-flex; align-items: center; gap: 6px; }
+.band-key li.on { color: var(--text-color); font-weight: 600; }
+.band-key i { width: 11px; height: 11px; border-radius: 3px; opacity: 0.7; }
 .explain dl { display: grid; gap: 14px; margin: 8px 0 4px; }
 @media (min-width: 900px) { .explain dl { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .explain dt { font-weight: 600; color: var(--text-color); font-size: 0.9rem; margin-bottom: 4px; }

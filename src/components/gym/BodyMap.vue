@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Front and back outlines, each muscle shaded by how much of its weekly target
- * it has had. Tap or hover a muscle for its numbers.
+ * Front and back figures built from rounded segments, each muscle shaded by how
+ * much of its weekly target it has had. Tap or hover a segment for its numbers.
  */
 import { computed } from 'vue'
 import type { Muscle } from '@/utils/gym'
@@ -9,58 +9,69 @@ import type { Muscle } from '@/utils/gym'
 const props = defineProps<{ muscles: { muscle: Muscle; sets: number; target: [number, number] }[] }>()
 
 const byName = computed(() => new Map(props.muscles.map(m => [m.muscle, m])))
-/** Untrained muscles stay faint; the colour deepens up to the bottom of the target. */
-const opacity = (m: Muscle) => {
-	const x = byName.value.get(m)
-	if (!x || !x.sets) return 0.1
-	return 0.3 + 0.7 * Math.min(1, x.sets / x.target[0])
+/** None: outline only. Some: light. Target reached: full colour. */
+const level = (m: Muscle | null) => {
+	const x = m ? byName.value.get(m) : undefined
+	if (!x || !x.sets) return 0
+	return Math.min(1, x.sets / x.target[0])
 }
-const label = (m: Muscle) => {
-	const x = byName.value.get(m)
-	return x ? `${m}: ${x.sets} sets, aim ${x.target[0]}–${x.target[1]}` : m
+const label = (m: Muscle | null, part: string) => {
+	const x = m ? byName.value.get(m) : undefined
+	return x ? `${part}: ${x.sets} sets this week, aim ${x.target[0]}–${x.target[1]}` : part
 }
 
-type Shape = { m: Muscle; d: string }
-// Two figures side by side: front at x 0–110, back at x 130–240.
-const FRONT: Shape[] = [
-	{ m: 'shoulders', d: 'M27 46 q-8 3 -9 16 q6 -2 11 -8 z M83 46 q8 3 9 16 q-6 -2 -11 -8 z' },
-	{ m: 'chest', d: 'M32 47 q23 -5 23 3 v16 q-12 4 -23 -2 q-4 -8 0 -17 z M78 47 q-23 -5 -23 3 v16 q12 4 23 -2 q4 -8 0 -17 z' },
-	{ m: 'biceps', d: 'M18 64 q-4 14 -2 24 h8 q3 -11 2 -24 z M92 64 q4 14 2 24 h-8 q-3 -11 -2 -24 z' },
-	{ m: 'core', d: 'M40 70 h30 v34 q-15 6 -30 0 z' },
-	{ m: 'adductors', d: 'M48 110 h14 l-4 26 h-6 z' },
-	{ m: 'quads', d: 'M36 108 q10 -2 13 4 l-2 46 h-11 q-4 -26 0 -50 z M74 108 q-10 -2 -13 4 l2 46 h11 q4 -26 0 -50 z' },
+type Seg = { m: Muscle | null; part: string; x: number; y: number; w: number; h: number; r?: number }
+const pair = (m: Muscle | null, part: string, x: number, y: number, w: number, h: number, r?: number): Seg[] =>
+	[{ m, part, x, y, w, h, r }, { m, part, x: 100 - x - w, y, w, h, r }]
+
+// One 100-wide figure; the back view is drawn 120 to the right.
+const FRONT: Seg[] = [
+	...pair('shoulders', 'Shoulders', 16, 30, 16, 16, 8),
+	...pair('chest', 'Chest', 33, 30, 16, 20, 6),
+	{ m: 'core', part: 'Core', x: 36, y: 52, w: 28, h: 30, r: 7 },
+	...pair('biceps', 'Biceps', 15, 48, 12, 25, 6),
+	...pair(null, 'Forearm', 13, 75, 11, 25, 5.5),
+	{ m: 'adductors', part: 'Adductors', x: 45, y: 85, w: 10, h: 20, r: 4 },
+	...pair('quads', 'Quads', 31, 85, 13, 46, 6.5),
+	...pair(null, 'Shin', 32, 134, 11, 40, 5.5),
 ]
-const BACK: Shape[] = [
-	{ m: 'shoulders', d: 'M157 46 q-8 3 -9 16 q6 -2 11 -8 z M213 46 q8 3 9 16 q-6 -2 -11 -8 z' },
-	{ m: 'rear delts', d: 'M160 50 q4 -4 8 -2 l-2 8 q-4 0 -6 -6 z M210 50 q-4 -4 -8 -2 l2 8 q4 0 6 -6 z' },
-	{ m: 'back', d: 'M168 46 q17 -6 34 0 l4 22 q-6 22 -21 30 q-15 -8 -21 -30 z' },
-	{ m: 'triceps', d: 'M148 64 q-4 14 -2 24 h8 q3 -11 2 -24 z M222 64 q4 14 2 24 h-8 q-3 -11 -2 -24 z' },
-	{ m: 'hamstrings', d: 'M166 116 q10 -2 13 4 l-2 36 h-11 q-3 -20 0 -40 z M204 116 q-10 -2 -13 4 l2 36 h11 q3 -20 0 -40 z' },
-	{ m: 'calves', d: 'M167 164 q5 -2 9 0 q2 16 -2 30 h-5 q-4 -14 -2 -30 z M203 164 q-5 -2 -9 0 q-2 16 2 30 h5 q4 -14 2 -30 z' },
+const BACK: Seg[] = [
+	...pair('shoulders', 'Shoulders', 16, 30, 16, 16, 8),
+	...pair('rear delts', 'Rear delts', 25, 32, 8, 10, 4),
+	{ m: 'back', part: 'Back', x: 34, y: 30, w: 32, h: 34, r: 9 },
+	{ m: null, part: 'Lower back', x: 38, y: 66, w: 24, h: 16, r: 6 },
+	...pair('triceps', 'Triceps', 15, 48, 12, 25, 6),
+	...pair(null, 'Forearm', 13, 75, 11, 25, 5.5),
+	{ m: null, part: 'Glutes', x: 33, y: 85, w: 34, h: 18, r: 8 },
+	...pair('hamstrings', 'Hamstrings', 31, 105, 13, 27, 6.5),
+	...pair('calves', 'Calves', 32, 135, 11, 38, 5.5),
 ]
 </script>
 
 <template>
-	<svg class="bodymap" viewBox="0 0 240 214" role="img" aria-label="Muscles shaded by this week's training sets">
-		<!-- Silhouettes -->
-		<g class="outline">
-			<g v-for="x in [0, 130]" :key="x" :transform="`translate(${x} 0)`">
-				<circle cx="55" cy="22" r="13" />
-				<path d="M26 44 q29 -10 58 0 q10 4 10 20 l2 28 q0 6 -6 6 l-4 -22 v16 q-2 14 -6 16 l2 52 q1 30 -4 52 h-12 l-3 -54 l-2 -16 l-2 16 l-3 54 h-12 q-5 -22 -4 -52 l2 -52 q-4 -2 -6 -16 v-16 l-4 22 q-6 0 -6 -6 l2 -28 q0 -16 10 -20 z" />
-			</g>
+	<svg class="bodymap" viewBox="0 0 220 200" role="img" aria-label="Muscles shaded by this week's training sets">
+		<g v-for="(fig, i) in [FRONT, BACK]" :key="i" :transform="`translate(${i * 120} 0)`">
+			<circle cx="50" cy="14" r="10" class="neutral" />
+			<rect v-for="(s, j) in fig" :key="j" :x="s.x" :y="s.y" :width="s.w" :height="s.h" :rx="s.r ?? 5"
+				:class="s.m ? 'muscle' : 'neutral'" :style="s.m ? { '--l': level(s.m) } : undefined">
+				<title>{{ label(s.m, s.part) }}</title>
+			</rect>
+			<text x="50" y="194" text-anchor="middle">{{ i ? 'Back' : 'Front' }}</text>
 		</g>
-		<g class="muscles">
-			<path v-for="(s, i) in [...FRONT, ...BACK]" :key="i" :d="s.d" :style="{ opacity: opacity(s.m) }"><title>{{ label(s.m) }}</title></path>
-		</g>
-		<text x="55" y="211" text-anchor="middle">Front</text>
-		<text x="185" y="211" text-anchor="middle">Back</text>
 	</svg>
 </template>
 
 <style scoped>
-.bodymap { width: 100%; max-width: 260px; height: auto; }
-.outline { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1; }
-.muscles path { fill: var(--color-gym-primary); transition: opacity 0.6s; cursor: help; }
-.muscles path:hover { stroke: var(--text-color); stroke-width: 1; }
-text { font-size: 10px; fill: var(--text-muted); }
+.bodymap { width: 100%; max-width: 280px; height: auto; display: block; }
+.neutral { fill: var(--surface-2); stroke: var(--border-color); stroke-width: 0.8; }
+/* Unworked muscles keep an outline in the gym colour; worked ones fill towards it. */
+.muscle {
+	fill: color-mix(in srgb, var(--color-gym-primary) calc(var(--l) * 100%), var(--surface-2));
+	stroke: color-mix(in srgb, var(--color-gym-primary) 55%, transparent);
+	stroke-width: 0.8;
+	cursor: help;
+	transition: fill 0.5s;
+}
+.muscle:hover { stroke: var(--text-color); stroke-width: 1.2; }
+text { font-size: 9px; fill: var(--text-muted); }
 </style>

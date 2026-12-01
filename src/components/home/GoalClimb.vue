@@ -17,7 +17,11 @@ import { targets } from '@/settings'
 import { fmtTime, raceTimeOnCourse } from '@/utils/vdot'
 import { estimatedFitness, goalPath, pickMainGoal } from '@/utils/home'
 
-const props = defineProps<{ today: string }>()
+const props = defineProps<{
+	today: string
+	/** One line for Today: the verdict and a link to the full chart. */
+	compact?: boolean
+}>()
 
 const KEY = 'homeGoal'
 const read = () => { try { return localStorage.getItem(KEY) } catch { return null } }
@@ -52,7 +56,8 @@ const data = computed(() => goal.value && nowVdot.value !== null
 const efforts = computed(() => {
 	const days = new Set(estimate.value.map(e => e.source))
 	return vdotSamples.value
-		.filter(s => days.has(s.date))
+		// Only those inside the drawn line, so no ring floats off its start.
+		.filter(s => days.has(s.date) && parseISO(s.date).getTime() >= (estimate.value[0]?.x ?? 0))
 		.map(s => ({ x: parseISO(s.date).getTime(), y: s.vdot, note: s.label, emphasis: true }))
 })
 
@@ -60,9 +65,9 @@ const series = computed<ChartSeries[]>(() => {
 	const d = data.value
 	if (!d) return []
 	return [
-		{ key: 'actual', label: 'Estimated fitness', kind: 'line', color: 'var(--primary-color)', width: 3, area: true, points: d.actual },
+		{ key: 'actual', label: 'Estimated fitness', kind: 'line', color: 'var(--primary-color)', width: 3, area: true, connectGaps: true, points: d.actual },
 		{ key: 'efforts', label: 'Hard efforts', kind: 'dots', color: 'var(--primary-color)', size: 8, points: efforts.value },
-		{ key: 'path', label: 'Needed from here', kind: 'line', color: 'var(--success-color)', width: 2.5, dash: [6, 6], points: d.path },
+		{ key: 'path', label: 'Needed from here', kind: 'line', color: 'var(--success-color)', width: 2.5, dash: [6, 6], straight: true, connectGaps: true, points: d.path },
 		...(d.milestones.length
 			? [{ key: 'races', label: 'Races on the way', kind: 'dots' as const, color: 'var(--text-secondary)', size: 9, points: d.milestones }]
 			: []),
@@ -85,7 +90,16 @@ const trendNote = computed(() => {
 </script>
 
 <template>
-	<section v-if="goal" class="climb panel" aria-labelledby="climb-title">
+	<router-link v-if="goal && compact" :to="{ query: { tab: 'running' } }" class="climb panel climb-compact">
+		<span class="cc-days"><span class="num">{{ days }}</span><span class="lbl">days</span></span>
+		<span class="cc-body">
+			<span class="cc-name">{{ goal.name }}, goal {{ fmtTime(goal.goalTimeSecs) }}</span>
+			<span v-if="nowSecs !== null" class="cc-line">Estimated today {{ fmtTime(nowSecs) }}<template v-if="gapSecs !== null && gapSecs > 0">, {{ fmtTime(gapSecs) }} to find</template></span>
+		</span>
+		<span class="cc-open">See progress</span>
+	</router-link>
+
+	<section v-else-if="goal" class="climb panel" aria-labelledby="climb-title">
 		<div class="climb-head">
 			<div class="climb-id">
 				<h2 id="climb-title">{{ goal.name }}</h2>
@@ -118,7 +132,7 @@ const trendNote = computed(() => {
 		<p v-else class="climb-empty">Log a hard run or a race result and your path to this goal appears here.</p>
 	</section>
 
-	<section v-else class="climb panel climb-empty-card">
+	<section v-else-if="!compact" class="climb panel climb-empty-card">
 		<h2>Set a goal to see the climb</h2>
 		<p>Add a race with a goal time and this becomes your fitness plotted against it.</p>
 		<router-link to="/goals?focus=races" class="climb-link">Add a race</router-link>
@@ -127,6 +141,16 @@ const trendNote = computed(() => {
 
 <style scoped>
 .climb { padding: 20px 22px; margin-bottom: 16px; background: var(--surface-color); border: 1px solid var(--card-edge); border-radius: var(--radius); }
+.climb-compact { margin-bottom: 0; display: flex; align-items: center; gap: 16px; color: inherit; padding: 14px 18px; min-height: 44px; }
+.climb-compact:hover { border-color: var(--primary-color); }
+.cc-days { display: flex; flex-direction: column; align-items: center; line-height: 1; min-width: 56px; }
+.cc-days .num { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; color: var(--primary-color); }
+.cc-days .lbl { font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
+.cc-body { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.cc-name { font-weight: 600; color: var(--text-color); }
+.cc-line { font-size: 0.84rem; color: var(--text-secondary); }
+.cc-open { font-size: 0.82rem; font-weight: 600; color: var(--primary-color); white-space: nowrap; }
+@media (max-width: 520px) { .cc-open { display: none; } }
 .climb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .climb-id { min-width: 0; }
 .climb h2 { margin: 0; font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; letter-spacing: -0.01em; }
