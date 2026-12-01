@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { currentUserId } from './auth'
+import { logText } from './utils/gym'
 import { PROFILE_COLUMNS, PROFILE_V4_BLANKS, stripUnstorable, unstorableFields } from './profileFields'
 import type { Workout, DailyWeight, WorkoutTemplate, WorkoutTemplateExercise, Exercise, RaceGoal, AddRaceGoalPayload, DistanceGoal, Profile, ProgressPhoto, ProgressPhotoMeta, MealEntry, AddMealEntryPayload, FoodItem, FoodItemPayload, SavedMeal } from './types'
 
@@ -13,6 +14,8 @@ export const NOT_YOUR_TEMPLATE = 'NOT_YOUR_TEMPLATE'
 export const MISSING_PHOTOS = 'MISSING_PHOTOS'
 /** Thrown when supabase_meals.sql hasn't been run yet. */
 export const MISSING_MEALS = 'MISSING_MEALS'
+/** Returned by completeWorkout when supabase_gym_log.sql hasn't been run yet. */
+export const LOG_SAVED_AS_NOTES = 2
 const MEAL_COLUMNS = 'id, date, meal, name, kcal, protein_g, carbs_g, fat_g, grams, food_id, saved_meal_id'
 const FOOD_COLUMNS = 'id, name, kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, serving_g, serving_name'
 /** Every food-diary table shares one migration, so any missing one means the same fix. */
@@ -322,12 +325,16 @@ export const db = {
 
   completeWorkout: async (data: any): Promise<number> => {
     const { id, ...updates } = data
-    const { error } = await supabase
-      .from('workouts')
-      .update(updates)
-      .eq('id', id)
-    if (error) throw error
-    return 1
+    const write = (row: Record<string, unknown>) => supabase.from('workouts').update(row).eq('id', id)
+    const { error } = await write(updates)
+    if (!error) return 1
+    // No `exercises` column yet: keep the logged sets as text rather than losing them.
+    if (!updates.exercises || !(error.code === 'PGRST204' || isMissingColumn(error))) throw error
+    const { exercises, ...rest } = updates
+    const notes = [rest.notes, `Logged: ${logText(exercises)}.`].filter(Boolean).join(' ')
+    const retry = await write({ ...rest, notes })
+    if (retry.error) throw retry.error
+    return LOG_SAVED_AS_NOTES
   },
 
   getWorkoutById: async (id: number): Promise<Workout | null> => {

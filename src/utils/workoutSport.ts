@@ -14,6 +14,7 @@
  * file-import migration, so id matching alone would resolve almost nothing.
  */
 import { activitySport } from './activityStats'
+import { gradeAdjustedPace } from './analysis'
 import { getWorkoutType, type SportType } from './workouts'
 import type { Workout } from '@/types'
 
@@ -117,6 +118,12 @@ export function effectiveDistanceKm(workout: Workout, index: ActivityIndex): num
 	const metres = Number(activity?.distance)
 	if (Number.isFinite(metres) && metres > 0) return Math.round((metres / 1000) * 100) / 100
 	return workout.distance
+}
+
+/** How much a recorded run's hills added to its energy cost; undefined without altitude. */
+export function recordedHills(workout: Workout, index: ActivityIndex): number | undefined {
+	if (getWorkoutType(workout) !== 'running') return undefined
+	return gradeAdjustedPace(resolveActivity(workout, index))?.energyFactor
 }
 
 /**

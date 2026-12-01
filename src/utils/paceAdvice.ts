@@ -11,8 +11,9 @@
  *     The paces your body can absorb today. Prescribing them from an ambitious
  *     goal turns easy days into tempos.
  *
- *   Race-pace sessions                    →  the GOAL that session trains for.
- *     Rehearsing goal pace is the entire point of a race-pace workout.
+ *   Race-pace sessions                    →  the GOAL that session trains for,
+ *     capped a little above current fitness. Rehearsing goal pace is the point,
+ *     but not at a speed you can't yet hold.
  *
  * When a session's zone can't be recognised — legacy rows carrying a whole
  * prescription in the field, like "E 6:00-6:20/km; strides 6-8x100 m" — the
@@ -70,7 +71,12 @@ export interface PaceSources {
 	currentVdot: number | null
 	/** The next dated goal on or after a session's date. Drives race-pace sessions. */
 	goalFor: (date: string) => GoalAtDate | null
+	/** Heart-rate ceiling for easy and recovery running, bpm. */
+	easyHrCap?: number | null
 }
+
+/** How far above current fitness (in VDOT) a race-pace session may be prescribed. */
+const MAX_GOAL_STRETCH = 2
 
 export type PaceBasis = 'fitness' | 'goal' | 'planned'
 
@@ -110,24 +116,30 @@ export function sessionPace(workout: Workout, sources: PaceSources): SessionPace
 	if (isRacePaceZone(parts.zone, key)) {
 		const goal = sources.goalFor(workout.date)
 		if (!goal) return planned()
+		// A goal far beyond today's fitness turns the session into an unfinishable race.
+		const limit = sources.currentVdot === null ? Infinity
+			: Math.round((sources.currentVdot + MAX_GOAL_STRETCH) * 10) / 10
+		const capped = goal.vdot > limit
 		// Flat-road equivalent: you rehearse race effort on flat ground, and the
 		// course's hills are already baked into the VDOT the goal demands.
-		const pace = racePaceSecPerKm(goal.vdot, goal.distanceM)
+		const pace = racePaceSecPerKm(capped ? limit : goal.vdot, goal.distanceM)
 		const hilly = typeof goal.terrain === 'number' && goal.terrain !== 1
 		return {
-			zone: `${goal.name} pace`,
+			zone: `${goal.name} ${capped ? 'build-up pace' : 'pace'}`,
 			value: fmtPace(pace),
 			basis: 'goal',
-			explain: `From your ${goal.name} goal (VDOT ${goal.vdot}).`
-				+ (hilly ? ' Flat-road equivalent — the course is hillier, so race day will be slower.' : '')
-				+ ' Change the goal and this changes with it.',
+			explain: (capped
+				? `Your ${goal.name} goal needs VDOT ${goal.vdot} and you are at ${sources.currentVdot}, so this is capped at ${limit}. It speeds up as you get fitter.`
+				: `From your ${goal.name} goal (VDOT ${goal.vdot}). Change the goal and this changes with it.`)
+				+ (hilly ? ' Flat-road equivalent — the course is hillier, so race day will be slower.' : ''),
 		}
 	}
 
 	if (sources.currentVdot === null) return planned()
 	const zone = paceTable(sources.currentVdot).find(z => z.key === key)!
+	const cap = key === 'easy' || key === 'recovery' ? sources.easyHrCap : null
 	return {
-		zone: zone.label,
+		zone: cap ? `${zone.label} · under ${cap} bpm` : zone.label,
 		value: fmtPaceRange(zone),
 		basis: 'fitness',
 		explain: `From your current fitness (VDOT ${sources.currentVdot}) — the pace you can absorb today, not a goal pace.`,

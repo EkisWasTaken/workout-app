@@ -30,7 +30,7 @@
  * Pure: no stores, no database, no clock of its own.
  */
 import { addDays, format, parseISO } from 'date-fns'
-import { KCAL_PER_KG, sessionKcal, type EnergySport, type EnergyWeek } from './energy'
+import { KCAL_PER_KG, sessionKcal, type EnergySession, type EnergySport, type EnergyWeek } from './energy'
 
 /** A session on the calendar, and whether it got done. */
 export interface LoggedSession {
@@ -48,6 +48,8 @@ export interface LoggedSession {
 	/** Gross kcal the watch reported, and the minutes they cover. */
 	recordedKcal?: number | null
 	recordedMin?: number | null
+	/** Energy cost of a recorded run's hills. */
+	hillFactor?: number | null
 }
 
 /**
@@ -146,6 +148,7 @@ export function reviewFuelWeek(input: FuelWeekInput): FuelWeekReview {
 		durationMin: actual ? (s.actualMin ?? s.durationMin) : s.durationMin,
 		recordedKcal: actual ? s.recordedKcal : null,
 		recordedMin: actual ? s.recordedMin : null,
+		hillFactor: actual ? s.hillFactor : null,
 	}, weightKg)
 
 	const done = sessions.filter(s => s.done)
@@ -234,6 +237,23 @@ export function reviewFuelWeek(input: FuelWeekInput): FuelWeekReview {
 	}
 	review.message = weekMessage(review)
 	return review
+}
+
+/**
+ * What each day's target should be priced from. A finished session counts as it
+ * was actually done; an unfinished one only from today on, since a past session
+ * you moved or skipped burned nothing.
+ */
+export function sessionsForTargets(sessions: LoggedSession[], today: string): EnergySession[] {
+	return sessions.flatMap(s => {
+		if (s.done) {
+			return [{
+				date: s.date, sport: s.sport, km: s.actualKm ?? s.km, durationMin: s.actualMin ?? s.durationMin,
+				recordedKcal: s.recordedKcal, recordedMin: s.recordedMin, hillFactor: s.hillFactor,
+			}]
+		}
+		return s.date < today ? [] : [{ date: s.date, sport: s.sport, km: s.km, durationMin: s.durationMin }]
+	})
 }
 
 /** 0 for the Monday of `weekStart`, 6 for the Sunday. */

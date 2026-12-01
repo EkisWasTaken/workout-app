@@ -71,7 +71,7 @@ import CustomModal from './CustomModal.vue'
 import { parseActivityFile, type ParsedActivity } from '@/import/parseActivityFile'
 import { db } from '@/db'
 import { isOwner } from '@/owner'
-import { getSportColor } from '@/utils/workouts'
+import { getSportColor, plannedMatch } from '@/utils/workouts'
 import { toActivityId } from '@/utils/workoutSport'
 
 defineProps<{ show: boolean }>()
@@ -136,27 +136,37 @@ async function saveAll() {
 	saving.value = true
 	let imported = 0
 	let duplicates = 0
+	let completed = 0
 	try {
+		const planned = createWorkouts.value ? await db.getWorkouts() : []
 		for (const item of parsed.value.filter(p => p.selected)) {
 			const a = item.activity
 			const res = await db.addImportedActivity(a)
 			if (res.duplicate) { duplicates++; continue }
 			imported++
 			if (createWorkouts.value) {
-				await db.addWorkout({
-					name: a.name,
-					date: a.start_date_local.slice(0, 10),
-					type: sportToWorkoutType(a.sport_type),
+				const date = a.start_date_local.slice(0, 10)
+				const type = sportToWorkoutType(a.sport_type)
+				const done = {
 					distance: a.distance ? Math.round((a.distance / 1000) * 100) / 100 : undefined,
 					actualDuration: Math.round(a.moving_time / 60),
 					caloriesBurned: a.calories ? Math.round(a.calories) : undefined,
 					isCompleted: 1,
 					stravaActivityId: toActivityId(res.id) ?? undefined,
-					notes: '',
-				})
+				}
+				const match = plannedMatch(planned, date, type, done.distance)
+				if (match) {
+					await db.completeWorkout({ id: match.id, ...done })
+					match.isCompleted = 1
+					completed++
+				} else {
+					await db.addWorkout({ name: a.name, date, type, notes: '', ...done })
+				}
 			}
 		}
-		message.success(`Imported ${imported} activit${imported === 1 ? 'y' : 'ies'}${duplicates ? ` · ${duplicates} already existed` : ''}`)
+		message.success(`Imported ${imported} activit${imported === 1 ? 'y' : 'ies'}`
+			+ (completed ? ` · ${completed} planned session${completed === 1 ? '' : 's'} completed` : '')
+			+ (duplicates ? ` · ${duplicates} already existed` : ''))
 		reset()
 		emit('imported')
 		emit('update:show', false)

@@ -276,8 +276,8 @@ export function fitnessSeries(
 // ─── Grade Adjusted Pace ──────────────────────────────────────────────────────
 
 /**
- * Minetti et al. energy cost of running at gradient i (J/kg/m), relative to
- * flat ground. The model behind Strava's GAP.
+ * Minetti et al. (2002) energy cost of running at gradient i (J/kg/m), relative
+ * to flat ground. Right for calories, up and down.
  */
 function minettiFactor(i: number): number {
 	const g = Math.max(-0.30, Math.min(0.30, i))
@@ -285,19 +285,32 @@ function minettiFactor(i: number): number {
 	return Math.max(0.5, cost / 3.6)
 }
 
+/**
+ * The same, for how fast you can go: the lab curve, except that a steep descent
+ * never counts for more than 20% (real runners cannot turn all of it into speed).
+ * Chosen against real recordings: letting climbs count fully and descents only
+ * half read rolling loops, even net-downhill ones, as extra fitness.
+ */
+const MAX_DOWNHILL_BENEFIT = 0.2
+const paceFactor = (i: number) => Math.max(1 - MAX_DOWNHILL_BENEFIT, minettiFactor(i))
+
+/** Altitude noise must not swing a whole run's distance further than this. */
+const MAX_HILL_CREDIT = 1.25
+
 export interface GapResult {
 	speed: number          // overall grade-adjusted speed, m/s
 	perKm: (number | null)[] // grade-adjusted speed per km split, m/s
+	/** Flat-equivalent distance ÷ distance run: above 1 means the hills slowed you. */
+	factor: number
+	/** The same ratio for energy spent, which falls further downhill. */
+	energyFactor: number
 }
 
-/**
- * Grade Adjusted Pace from the altitude + distance streams: each moving
- * sample's speed is scaled by the Minetti cost of its smoothed gradient.
- * Returns null when there is no altitude data or too little variation to
- * matter (flat route ⇒ GAP would equal pace anyway).
- */
-export function gradeAdjustedPace(activity: any): GapResult | null {
-	const s: ActivityStreams | undefined = activity.streams
+interface GradeSegment { t0: number; t1: number; d1: number; dd: number; pace: number; energy: number }
+
+/** Each moving stretch between two samples, with its gradient costs. Null without altitude. */
+function gradeSegments(activity: any): GradeSegment[] | null {
+	const s: ActivityStreams | undefined = activity?.streams
 	if (!s?.altitude || !s.distance || !s.time || s.time.length < 10) return null
 
 	const n = s.time.length
@@ -311,20 +324,39 @@ export function gradeAdjustedPace(activity: any): GapResult | null {
 		return cnt ? sum / cnt : null
 	})
 
-	let adjDist = 0, movTime = 0
-	const kmAdj: number[] = [], kmTime: number[] = []
+	const out: GradeSegment[] = []
 	for (let i = 1; i < n; i++) {
-		const dt = s.time[i] - s.time[i - 1]
+		const t0 = s.time[i - 1], t1 = s.time[i]
 		const d0 = s.distance[i - 1], d1 = s.distance[i]
-		if (dt <= 0 || dt > 60 || d0 === null || d1 === null || d0 === undefined || d1 === undefined) continue
+		if (t1 <= t0 || t1 - t0 > 60 || d0 === null || d1 === null || d0 === undefined || d1 === undefined) continue
 		const dd = d1 - d0
 		if (dd < 0.5) continue // paused
 		const a0 = alt[i - 1], a1 = alt[i]
 		const grade = a0 !== null && a1 !== null && dd > 1 ? (a1 - a0) / dd : 0
-		const adj = dd * minettiFactor(grade)
+		out.push({ t0, t1, d1, dd, pace: paceFactor(grade), energy: minettiFactor(grade) })
+	}
+	return out
+}
+
+/**
+ * Grade Adjusted Pace from the altitude + distance streams: each moving
+ * sample's distance is scaled by the cost of its smoothed gradient.
+ * Returns null when there is no altitude data.
+ */
+export function gradeAdjustedPace(activity: any): GapResult | null {
+	const segments = gradeSegments(activity)
+	if (!segments) return null
+
+	let rawDist = 0, adjDist = 0, energyDist = 0, movTime = 0
+	const kmAdj: number[] = [], kmTime: number[] = []
+	for (const g of segments) {
+		const dt = g.t1 - g.t0
+		const adj = g.dd * g.pace
+		rawDist += g.dd
 		adjDist += adj
+		energyDist += g.dd * g.energy
 		movTime += dt
-		const km = Math.min(Math.floor(d1 / 1000), 199)
+		const km = Math.min(Math.floor(g.d1 / 1000), 199)
 		kmAdj[km] = (kmAdj[km] || 0) + adj
 		kmTime[km] = (kmTime[km] || 0) + dt
 	}
@@ -335,7 +367,38 @@ export function gradeAdjustedPace(activity: any): GapResult | null {
 	for (let k = 0; k < splits; k++) {
 		perKm.push(kmTime[k] > 30 ? kmAdj[k] / kmTime[k] : null)
 	}
-	return { speed: adjDist / movTime, perKm }
+	return {
+		speed: adjDist / movTime,
+		perKm,
+		factor: Math.min(MAX_HILL_CREDIT, adjDist / rawDist),
+		energyFactor: energyDist / rawDist,
+	}
+}
+
+/**
+ * Fastest time, in seconds, over any stretch worth `metres` of flat running:
+ * the best effort inside a run with its hills taken into account. Null when the
+ * run has no altitude or isn't that long.
+ */
+export function gradedEffortSecs(activity: any, metres: number): number | null {
+	const segments = gradeSegments(activity)
+	if (!segments?.length) return null
+	let best = Infinity
+	let adj = 0, raw = 0, from = 0
+	for (let to = 0; to < segments.length; to++) {
+		adj += segments[to].dd * segments[to].pace
+		raw += segments[to].dd
+		while (adj - segments[from].dd * segments[from].pace >= metres) {
+			adj -= segments[from].dd * segments[from].pace
+			raw -= segments[from].dd
+			from++
+		}
+		// A window stretched further than that by gradient is altitude noise, not a hill.
+		if (adj >= metres && raw * MAX_HILL_CREDIT >= metres) {
+			best = Math.min(best, (segments[to].t1 - segments[from].t0) * (metres / adj))
+		}
+	}
+	return Number.isFinite(best) ? Math.round(best) : null
 }
 
 // ─── VO₂ max estimate (per activity) ─────────────────────────────────────────

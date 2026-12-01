@@ -13,6 +13,7 @@
  *      time-trials a Tuesday — but it's real data and it decays honestly.
  */
 import { vdotFromRace, vdotForCourse } from './vdot'
+import { gradeAdjustedPace, gradedEffortSecs } from './analysis'
 import type { RaceGoal } from '@/types'
 
 /** Daniels' tables are meaningless below ~1500 m; a fast km inside a run is not a VDOT. */
@@ -89,8 +90,17 @@ export function effortVdotSamples(activities: any[]): VdotSample[] {
 			if (v !== null && v > bestVdot) { bestVdot = v; bestLabel = label }
 		}
 
-		for (const be of a.best_efforts ?? []) consider(be.distance, be.elapsed_time, `${be.name} best effort`)
-		if (a.distance && a.moving_time) consider(a.distance, a.moving_time, a.name || 'Run')
+		// With altitude, every effort is judged as its flat-road equivalent: a climb
+		// no longer reads as lost fitness, nor a descent as a gain.
+		const gap = gradeAdjustedPace(a)
+		const hills = gap && Math.abs(gap.factor - 1) >= 0.01 ? ', hill-adjusted' : ''
+		for (const be of a.best_efforts ?? []) {
+			const secs = gap && be.distance >= MIN_EFFORT_M ? gradedEffortSecs(a, be.distance) : null
+			consider(be.distance, secs ?? be.elapsed_time, `${be.name} best effort${secs ? hills : ''}`)
+		}
+		if (a.distance && a.moving_time) {
+			consider(a.distance * (gap?.factor ?? 1), a.moving_time, `${a.name || 'Run'}${hills}`)
+		}
 
 		if (bestVdot > 0) out.push({ date, vdot: bestVdot, source: 'effort', label: bestLabel })
 	}

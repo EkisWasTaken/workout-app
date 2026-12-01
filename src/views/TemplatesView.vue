@@ -9,10 +9,15 @@
             copy anyone's templates, but only edit your own.
           </p>
         </div>
-        <n-button type="primary" @click="showAddTemplateModal = true">
-          <template #icon><n-icon :component="AddOutline" /></template>
-          New template
-        </n-button>
+        <n-space>
+          <n-button v-if="missingProgram.length && !loadingTemplates" :loading="addingProgram" @click="addProgram">
+            Add gym program ({{ missingProgram.join(', ') }})
+          </n-button>
+          <n-button type="primary" @click="showAddTemplateModal = true">
+            <template #icon><n-icon :component="AddOutline" /></template>
+            New template
+          </n-button>
+        </n-space>
       </header>
 
       <!-- The exercise library used to be its own page in the menu. It only
@@ -198,6 +203,8 @@ import Skeleton from '@/components/Skeleton.vue';
 import ExerciseLibrary from '@/components/ExerciseLibrary.vue';
 import { auth } from '@/auth';
 import { buildWorkoutFromTemplate } from '@/utils/templateSession';
+import { GYM_PROGRAM, withLibraryExercises } from '@/utils/gym';
+import { gymSplit } from '@/utils/workouts';
 
 /** Templates are a shared library; only the creator gets the destructive actions. */
 const isOwn = (t: WorkoutTemplate) => !t.user_id || t.user_id === auth.user?.id;
@@ -362,7 +369,7 @@ const loadingExercises = ref(true);
 const exercisesFailed = ref(false);
 const exerciseNames = computed(() => exerciseLibrary.value.map(e => e.name).sort());
 db.getExercises()
-  .then(list => { exerciseLibrary.value = list; })
+  .then(list => { exerciseLibrary.value = withLibraryExercises(list); })
   .catch(e => { console.error('Failed to load exercises', e); exercisesFailed.value = true; })
   .finally(() => { loadingExercises.value = false; });
 
@@ -391,6 +398,33 @@ function templatePayload(t: NewTemplate) {
     // database as an empty name and then show up as a nameless line.
     exercises: t.kind === 'gym' ? t.exercises.filter(ex => ex.exercise_name?.trim()) : [],
   };
+}
+
+/** Program days you have no template with exercises for. */
+const missingProgram = computed(() => (Object.keys(GYM_PROGRAM) as (keyof typeof GYM_PROGRAM)[])
+  .filter(split => !templates.value.some(t => isOwn(t) && (t.kind ?? 'gym') === 'gym'
+    && gymSplit(t.workout_type || t.name) === split && exercisesByTemplate.value[t.id]?.length)));
+
+const addingProgram = ref(false);
+
+/** Turns the built-in program into your own templates, so each exercise can be edited. */
+async function addProgram() {
+  addingProgram.value = true;
+  try {
+    for (const split of missingProgram.value) {
+      await db.addWorkoutTemplate({
+        name: `${split} (program)`, kind: 'gym', workout_type: split, duration: split === 'Upper' ? 45 : 55,
+        exercises: GYM_PROGRAM[split].map(e => ({ exercise_name: e.name, sets: e.sets, reps: e.reps })),
+      });
+      await loadTemplates();
+    }
+    message.success('Gym program added to your templates.');
+  } catch (e) {
+    console.error('Adding the gym program failed', e);
+    message.error("Couldn't add the whole program. Check your connection and try again.");
+  } finally {
+    addingProgram.value = false;
+  }
 }
 
 async function saveTemplate() {

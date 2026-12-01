@@ -22,7 +22,7 @@ import SectionHead from '@/components/stats/SectionHead.vue'
 import {
 	bitmapFor, loadPhotos, photos, photosError, photosLoaded, photosLoading,
 } from '@/photos'
-import { dailyWeights, loadStats, loaded as statsLoaded } from '@/stats'
+import { dailyWeights, loadStats } from '@/stats'
 import { MISSING_PHOTOS } from '@/db'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
 import {
@@ -44,7 +44,7 @@ const message = useMessage()
 
 onMounted(() => {
 	loadPhotos()
-	if (!statsLoaded.value) loadStats()
+	loadStats()
 })
 
 const missingMigration = computed(() => (photosError.value as Error | null)?.message === MISSING_PHOTOS)

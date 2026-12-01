@@ -72,6 +72,20 @@ export function clearSportColorCache(): void {
 	colorCache.clear()
 }
 
+/**
+ * The unfinished session on that day a new recording belongs to: same sport,
+ * closest distance. Without this an import sat beside the plan as a second
+ * session, and the day was counted twice.
+ */
+export function plannedMatch(workouts: Workout[], date: string, type: string, km?: number): Workout | null {
+	const sport = getWorkoutType({ type, name: '' } as Workout)
+	if (sport !== 'running' && sport !== 'bike' && sport !== 'gym') return null
+	const off = (w: Workout) => Math.abs((w.distance ?? 0) - (km ?? 0))
+	return workouts
+		.filter(w => w.date === date && w.isCompleted !== 1 && getWorkoutType(w) === sport)
+		.sort((a, b) => off(a) - off(b))[0] ?? null
+}
+
 export const isDistanceSport = (type: SportType) => type === 'running' || type === 'bike'
 
 /**

@@ -37,14 +37,16 @@ import Skeleton from '@/components/Skeleton.vue'
 import { db } from '@/db'
 import { auth } from '@/auth'
 import { refreshFitness, currentVdot } from '@/fitness'
-import { hydrateSettings, settings, targetForDate, distanceGoals } from '@/settings'
+import { hydrateSettings, settings, targetForDate, distanceGoals, easyHrCap } from '@/settings'
 import { getSportColor, isDistanceSport, noteSteps, SPORT_LABELS, SPORT_TYPES } from '@/utils/workouts'
+import GymExerciseList from '@/components/gym/GymExerciseList.vue'
+import { parseExercises } from '@/utils/gym'
 import { importFitFile, fitUpdates } from '@/utils/fitLink'
 import { sessionPace } from '@/utils/paceAdvice'
 import { fmtTime } from '@/utils/vdot'
 import {
 	activities, completed, dailyWeights, effortPoints, kmOf, loadStats, loaded,
-	raceGoals, recordedOf, ramp, recentActivities, sportOf, sportTabs, syncClock, today, workouts,
+	raceGoals, recordedOf, hillOf, ramp, recentActivities, sportOf, sportTabs, syncClock, today, workouts,
 } from '@/stats'
 import { weekReview } from '@/utils/weekReview'
 import { useFuelPlan } from '@/fuel'
@@ -332,6 +334,7 @@ async function onFitPicked(e: Event) {
 
 const todayPace = (w: Workout) => sessionPace(w, {
 	currentVdot: currentVdot.value,
+	easyHrCap: easyHrCap.value,
 	goalFor: (date: string) => {
 		const t = targetForDate(date)
 		return t ? { vdot: t.neededVdot, distanceM: t.distanceM, name: t.name, terrain: t.terrainFactor } : null
@@ -339,7 +342,11 @@ const todayPace = (w: Workout) => sessionPace(w, {
 })
 
 const sportColor = (w: Workout) => getSportColor(sportOf(w))
-const sessionSteps = (w: Workout) => noteSteps(w)
+/** A gym list is drawn as exercises, so only the prose around it stays as bullets. */
+const sessionSteps = (w: Workout) => {
+	const parsed = sportOf(w) === 'gym' ? parseExercises(w.notes) : null
+	return noteSteps(parsed && parsed.exercises.length >= 3 ? { ...w, notes: parsed.notes } : w)
+}
 
 // ─── this week ────────────────────────────────────────────────────────────────
 
@@ -425,6 +432,7 @@ const fuel = useFuelPlan({
 	sportOf,
 	kmOf,
 	recordedOf,
+	hillOf,
 	goalDate: nextRaceDate,
 	today,
 })
@@ -766,6 +774,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 									{{ w.totalWeightLifted.toLocaleString() }} kg lifted
 								</span>
 							</div>
+							<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" />
 							<ul v-if="sessionSteps(w).length" class="ts-steps">
 								<li v-for="(step, i) in sessionSteps(w)" :key="i">{{ step }}</li>
 							</ul>
@@ -803,6 +812,13 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 							>
 								{{ busyId === w.id && busyKind === 'complete' ? 'Saving…' : 'Complete' }}
 							</button>
+							<router-link
+								v-if="sportOf(w) === 'gym'"
+								class="ts-file"
+								:to="{ path: '/schedule', query: { open: 'log', id: w.id } }"
+							>
+								<span class="ts-file-lbl">Log sets</span>
+							</router-link>
 							<button
 								v-if="w.isCompleted === 1 && sportOf(w) === 'gym' && loadFormId !== w.id"
 								class="ts-file"

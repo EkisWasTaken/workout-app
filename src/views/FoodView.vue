@@ -196,7 +196,7 @@ import { db, MISSING_MEALS } from '@/db'
 import { useFuelPlan } from '@/fuel'
 import { foodMissingTable, foods, foodsById, loadFoodLibrary, mealFoods, savedMeals } from '@/food'
 import { hydrateSettings } from '@/settings'
-import { dailyWeights, kmOf, loaded, loadStats, raceGoals, recordedOf, sportOf, workouts } from '@/stats'
+import { dailyWeights, hillOf, kmOf, loadStats, raceGoals, recordedOf, sportOf, workouts } from '@/stats'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
 import { copyEntries, kcalByDate, MEAL_SLOTS, mealTotals, portion, rescaleEntry } from '@/utils/meals'
 import { flushMeals, isNetworkError, pendingMeals, queueMeal, unqueueMeal } from '@/mealQueue'
@@ -234,7 +234,7 @@ const shiftDay = (n: number) => { date.value = format(addDays(parseISO(date.valu
 // Same store and inputs as Home, so the target here is the one on Home and the calendar.
 const nextRaceDate = computed(() =>
 	raceGoals.value.filter(g => g.date >= todayISO()).sort((a, b) => a.date.localeCompare(b.date))[0]?.date ?? null)
-const fuel = useFuelPlan({ workouts, dailyWeights, sportOf, kmOf, recordedOf, goalDate: nextRaceDate })
+const fuel = useFuelPlan({ workouts, dailyWeights, sportOf, kmOf, recordedOf, hillOf, goalDate: nextRaceDate })
 const target = computed(() => fuel.dayFuel(date.value))
 
 const entries = ref<MealEntry[]>([])
@@ -537,7 +537,8 @@ onMounted(async () => {
 	loadFoodLibrary().catch(err => handleError(err, 'load your foods'))
 	db.getRecentMealEntries().then(r => { recent.value = r }).catch(() => { /* ordering only */ })
 	await hydrateSettings()
-	if (!loaded.value) await loadStats()
+	// Always re-read: sessions move and get completed on other pages.
+	await loadStats()
 })
 </script>
 

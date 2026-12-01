@@ -161,6 +161,14 @@
 					</div>
 				</div>
 
+				<div v-if="sport === 'gym'" class="gym-block">
+					<h2 class="splits-title">Exercises</h2>
+					<GymExerciseList :workout="workout" :history="history" />
+					<router-link class="gym-log-link" :to="{ path: '/schedule', query: { open: 'log', id: workout.id } }">
+						Log sets
+					</router-link>
+				</div>
+
 				<!-- Notes -->
 				<div v-if="workout.notes" class="notes-block">
 					<span class="notes-label">Notes</span>
@@ -218,6 +226,7 @@ import { activityApi } from '@/activities'
 import { cssColor, getSportColor, SPORT_LABELS } from '@/utils/workouts'
 import { buildActivityIndex, effectiveWorkoutType, resolveActivity, toActivityId } from '@/utils/workoutSport'
 import RouteMap from '@/components/RouteMap.vue'
+import GymExerciseList from '@/components/gym/GymExerciseList.vue'
 import Skeleton from '@/components/Skeleton.vue'
 import StreamTracks, { type StreamTrack } from '@/components/charts/StreamTracks.vue'
 import { settings } from '@/settings'
@@ -228,6 +237,9 @@ import type { Workout, BestEffort } from '../types'
 const route = useRoute()
 const router = useRouter()
 const workout = ref<Workout | null>(null)
+/** Every session, so a planned gym day can show what you lifted last time. */
+const history = ref<Workout[]>([])
+db.getWorkouts().then(w => { history.value = w }).catch(() => { /* "last time" is optional */ })
 const stravaActivity = ref<any>(null)
 const loading = ref(true)
 const allActivities = ref<any[]>([])
@@ -640,6 +652,9 @@ onMounted(async () => {
 .be-pace { font-size: 0.74rem; color: var(--text-secondary); }
 
 /* Notes */
+.gym-block { margin-bottom: 20px; }
+.gym-log-link { display: inline-block; margin-top: 10px; color: var(--primary-color); font-size: 0.85rem; font-weight: 600; }
+
 .notes-block {
 	background: var(--surface-color); border: 1px solid var(--border-color);
 	border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px;

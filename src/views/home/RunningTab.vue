@@ -26,7 +26,12 @@ import StackedShareChart from '@/components/charts/StackedShareChart.vue'
 import RouteHeatmap from '@/components/RouteHeatmap.vue'
 import { WalkOutline, TrophyOutline, WarningOutline, PulseOutline } from '@vicons/ionicons5'
 import { PULSE_ZONES, timeInZones } from '@/utils/analysis'
-import { bests, hrSettings, ramp, running, runKmByWeek, runSessions, activities, today } from '@/stats'
+import { bests, hrSettings, ramp, running, runKmByWeek, runSessions, activities, activityIndex, today, workouts } from '@/stats'
+import { easyHrCap } from '@/settings'
+import { activityAvgHR } from '@/utils/analysis'
+import { runHabits } from '@/utils/runHabits'
+import { resolveActivity } from '@/utils/workoutSport'
+import { format, subDays } from 'date-fns'
 import {
 	weekWindows, actDate, actSport, aerobicPacePoints, rollingMedianLine, rollingWeeklyAverage,
 	referenceHR, REF_HRR, periods, inPeriod, median,
@@ -45,6 +50,18 @@ const RUN = 'var(--color-running-primary)'
 const mappedRuns = computed(() =>
 	activities.value.filter(a => actSport(a).includes('run') && (a?.map?.polyline || a?.map?.summary_polyline)))
 const showRaceDetail = ref(false)
+
+// ─── habits ───────────────────────────────────────────────────────────────────
+
+const habits = computed(() => runHabits(
+	workouts.value,
+	w => {
+		const a = resolveActivity(w, activityIndex.value)
+		return a ? activityAvgHR(a) : null
+	},
+	easyHrCap.value,
+	format(subDays(today.value, 28), 'yyyy-MM-dd'),
+))
 
 // ─── rolling bests ────────────────────────────────────────────────────────────
 
@@ -204,6 +221,26 @@ const vdotGoals = computed<GoalLine[]>(() =>
 		/>
 
 		<template v-else>
+			<template v-if="habits.easy.of || habits.long.of">
+				<SectionHead title="Habits" note="last 4 weeks" />
+				<section class="habit-grid">
+					<div v-if="habits.easy.of" class="stat-panel stat-card">
+						<div class="stat-head"><h3>Easy runs kept easy</h3></div>
+						<div class="habit-value mono" :class="{ low: habits.easy.ok < habits.easy.of * 0.8 }">
+							{{ habits.easy.ok }} / {{ habits.easy.of }}
+						</div>
+						<p class="stat-note">Average heart rate at or under {{ easyHrCap }} bpm. Slow down until it is.</p>
+					</div>
+					<div v-if="habits.long.of" class="stat-panel stat-card">
+						<div class="stat-head"><h3>Long runs run in full</h3></div>
+						<div class="habit-value mono" :class="{ low: habits.long.ok < habits.long.of * 0.8 }">
+							{{ habits.long.ok }} / {{ habits.long.of }}
+						</div>
+						<p class="stat-note">Finished at the planned distance. Start slower rather than stopping early.</p>
+					</div>
+				</section>
+			</template>
+
 			<SectionHead title="Progress" note="last 28 days vs the 28 before" />
 			<section class="metric-grid">
 				<MetricCard v-for="m in running.metrics" :key="m.key" :metric="m" />
@@ -405,6 +442,10 @@ const vdotGoals = computed<GoalLine[]>(() =>
 <style scoped>
 /* Only what is specific to running lives here; the panel, chart and metric
    grid chrome is shared across all four sport tabs in styles/stats.css. */
+
+.habit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.habit-value { font-size: 1.5rem; font-weight: 600; color: var(--success-color); }
+.habit-value.low { color: var(--warning-color); }
 
 /* Best efforts */
 .best-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }

@@ -305,7 +305,7 @@ async function savePrefs() {
 }
 
 onMounted(async () => {
-	await Promise.all([hydrateSettings(), statsLoaded.value ? null : loadStats().catch(() => {})])
+	await Promise.all([hydrateSettings(), loadStats().catch(() => {})])
 	loadForm()
 })
 </script>

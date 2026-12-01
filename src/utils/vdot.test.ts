@@ -35,6 +35,11 @@ describe('vdotFromRace', () => {
 		expect(vdotFromRace(5000, 30)).toBeNull()  // impossibly fast
 		expect(vdotFromRace(5000, 9 * 3600)).toBeNull() // walking
 	})
+
+	it('ignores anything longer than a marathon, such as a 90 km ski race', () => {
+		expect(vdotFromRace(90000, 7 * 3600)).toBeNull()
+		expect(vdotFromRace(42200, 3.5 * 3600)).not.toBeNull()
+	})
 })
 
 describe('raceTimeFromVdot', () => {

@@ -22,6 +22,22 @@ export interface Workout {
 	notes?: string;
 	totalWeightLifted?: number;
 	distance?: number;
+	/** Gym sessions logged exercise by exercise (supabase_gym_log.sql). */
+	exercises?: SessionExercise[] | null;
+}
+
+export interface LoggedSet {
+	kg: number;
+	reps: number;
+}
+
+export interface SessionExercise {
+	name: string;
+	/** Planned working sets. */
+	sets: number;
+	/** Planned reps, e.g. "8-12". */
+	reps: string;
+	log?: LoggedSet[];
 }
 
 /** Normalised activity shape (originally modelled on the Strava API response). */

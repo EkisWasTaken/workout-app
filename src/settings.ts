@@ -14,6 +14,7 @@ import { db, schema, MISSING_GOALS_TABLES, MISSING_GOALS_COLUMNS } from './db'
 import { signupName } from './auth'
 import { DISTANCES, DISTANCE_LABELS, vdotFromRace, vdotForCourse, FLAT, type DistanceKey } from './utils/vdot'
 import { ACTIVITY_FACTORS, type ActivityLevel, type Sex } from './utils/energy'
+import { PULSE_ZONES, zoneAbsBpm } from './utils/analysis'
 import type { Profile, RaceGoal, Target } from './types'
 
 export interface Settings {
@@ -86,6 +87,10 @@ function writeCache(s: Settings) {
 }
 
 export const settings = reactive<Settings>(readCache())
+
+/** Top of heart-rate zone 2: easy running stays under this. Null until a max HR is saved. */
+export const easyHrCap = computed(() =>
+	settings.maxHR === null ? null : Math.round(zoneAbsBpm(PULSE_ZONES[1], settings.maxHR, settings.restingHR).hi))
 
 /** distance_m -> { goal time, target date (null = aspirational) }. */
 export interface DistanceGoalEntry { secs: number; date: string | null }

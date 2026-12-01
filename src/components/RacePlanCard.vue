@@ -13,7 +13,7 @@ import {
 	racePlan, checkGoal, defaultSegmentM, raceWeekNote, fmtBand, fmtKm,
 	type RaceStrategy,
 } from '@/utils/racePlan'
-import { fmtPace, fmtTime, raceTimeOnCourse } from '@/utils/vdot'
+import { fmtPace, fmtTime, raceTimeOnCourse, MAX_VDOT_DISTANCE_M } from '@/utils/vdot'
 import type { RaceGoal } from '@/types'
 
 const props = defineProps<{
@@ -31,10 +31,13 @@ const STRATEGIES: { key: RaceStrategy; label: string; note: string }[] = [
 const strategy = ref<RaceStrategy>('negative')
 const distanceM = computed(() => (props.race.distance_km ?? 0) * 1000)
 
+/** Running fitness says nothing about an ultra or a ski race. */
+const vdot = computed(() => (distanceM.value > MAX_VDOT_DISTANCE_M ? null : props.currentVdot))
+
 /** What today's fitness says this course is worth. */
 const predictedSecs = computed(() =>
-	props.currentVdot !== null && distanceM.value > 0
-		? raceTimeOnCourse(props.currentVdot, distanceM.value, props.race.terrain_factor)
+	vdot.value !== null && distanceM.value > 0
+		? raceTimeOnCourse(vdot.value, distanceM.value, props.race.terrain_factor)
 		: null)
 
 /**
@@ -44,7 +47,7 @@ const predictedSecs = computed(() =>
 const targetSecs = computed(() => props.race.goal_time_secs || predictedSecs.value)
 
 const goal = computed(() =>
-	checkGoal(distanceM.value, props.race.goal_time_secs ?? 0, props.currentVdot, props.race.terrain_factor))
+	checkGoal(distanceM.value, props.race.goal_time_secs ?? 0, vdot.value, props.race.terrain_factor))
 
 const plan = computed(() =>
 	targetSecs.value ? racePlan(distanceM.value, targetSecs.value, strategy.value) : null)

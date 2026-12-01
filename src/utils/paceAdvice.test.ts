@@ -75,10 +75,26 @@ describe('sessionPace — which VDOT drives which zone', () => {
 	})
 
 	it('derives a race-pace session from the goal it trains for', () => {
-		const p = sessionPace(w('Goal 4:00–4:20/km', '2026-08-01'), SOURCES)!
+		const p = sessionPace(w('Goal 4:00–4:20/km', '2026-08-01'), { ...SOURCES, currentVdot: 48.5 })!
 		expect(p.basis).toBe('goal')
 		expect(p.zone).toBe('5 km pace')
 		expect(p.value).toBe('4:00')                 // 19:59 over 5 km
+	})
+
+	it('caps a race pace that is far beyond current fitness', () => {
+		const p = sessionPace(w('Goal', '2026-08-01'), SOURCES)!   // goal 49.9, you 44.9
+		expect(p.zone).toBe('5 km build-up pace')
+		expect(p.value).toBe(sessionPace(w('Goal', '2026-08-01'), {
+			currentVdot: 46.9, goalFor: () => ({ ...FIVE_K, vdot: 46.9 }),
+		})!.value)
+		expect(p.explain).toMatch(/VDOT 49\.9/)
+	})
+
+	it('puts a heart-rate ceiling on easy and recovery sessions only', () => {
+		const capped = { ...SOURCES, easyHrCap: 155 }
+		expect(sessionPace(w('Easy'), capped)!.zone).toBe('Easy · under 155 bpm')
+		expect(sessionPace(w('Recovery'), capped)!.zone).toBe('Recovery · under 155 bpm')
+		expect(sessionPace(w('Threshold'), capped)!.zone).toBe('Threshold')
 	})
 
 	/** A September session must rehearse September's race, not August's 5k. */
@@ -86,7 +102,7 @@ describe('sessionPace — which VDOT drives which zone', () => {
 		const sept = sessionPace(w('Race pace 5:00–5:10/km', '2026-09-01'), SOURCES)!
 		expect(sept.zone).toBe('Lidingöloppet pace')
 		const aug = sessionPace(w('Race pace 5:00–5:10/km', '2026-08-01'), SOURCES)!
-		expect(aug.zone).toBe('5 km pace')
+		expect(aug.zone).toBe('5 km build-up pace')
 	})
 
 	it('re-derives when the goal changes — the whole point', () => {

@@ -28,7 +28,7 @@ import {
 	buildEnergyPlan, energySport,
 	type EnergyDay, type EnergyPlan, type EnergySession, type EnergyWeek,
 } from './utils/energy'
-import { fuelTrend, reviewFuelWeek, WEIGH_IN_WINDOW_DAYS, type FuelWeekReview, type LoggedSession } from './utils/fuelReview'
+import { fuelTrend, reviewFuelWeek, sessionsForTargets, WEIGH_IN_WINDOW_DAYS, type FuelWeekReview, type LoggedSession } from './utils/fuelReview'
 import { trendWeightAt, weightTrend } from './utils/progress'
 import type { DailyWeight, Workout } from './types'
 
@@ -57,6 +57,8 @@ export interface FuelSources {
 	 * that has them is priced from them instead of from the plan.
 	 */
 	recordedOf?: (w: Workout) => { kcal: number; minutes: number } | undefined
+	/** Extra energy a recorded run's hills cost, as a factor on the flat figure. */
+	hillOf?: (w: Workout) => number | undefined
 	/**
 	 * The date the goal weight is wanted by — your next race, normally. Without
 	 * one the deadline is twelve weeks out, which is far enough to keep the
@@ -101,21 +103,24 @@ export function useFuelPlan(src: FuelSources) {
 				actualMin: w.actualDuration ?? w.duration ?? null,
 				recordedKcal: recorded?.kcal ?? null,
 				recordedMin: recorded?.minutes ?? null,
+				hillFactor: w.isCompleted === 1 ? src.hillOf?.(w) ?? null : null,
 			}]
 		}))
 
 	/**
-	 * What the targets are built from: the plan, except where a finished run has
-	 * a recording, which is priced from what actually happened — so a 10 km
-	 * plan that became 14 km raises that day's target.
+	 * The week as it was planned, which is what a review grades you against. A
+	 * finished run with a recording is still priced from what happened.
 	 */
 	const plannedSessions = computed<EnergySession[]>(() =>
 		allSessions.value.map(s => s.recordedKcal
 			? {
 				date: s.date, sport: s.sport, km: s.actualKm ?? s.km, durationMin: s.actualMin ?? s.durationMin,
-				recordedKcal: s.recordedKcal, recordedMin: s.recordedMin,
+				recordedKcal: s.recordedKcal, recordedMin: s.recordedMin, hillFactor: s.hillFactor,
 			}
 			: { date: s.date, sport: s.sport, km: s.km, durationMin: s.durationMin }))
+
+	/** What the daily targets are built from: it moves with what you do and when. */
+	const liveSessions = computed(() => sessionsForTargets(allSessions.value, todayISO.value))
 
 	const defaultDeadline = computed(() => format(addWeeks(monday.value, DEFAULT_HORIZON_WEEKS), 'yyyy-MM-dd'))
 
@@ -162,7 +167,7 @@ export function useFuelPlan(src: FuelSources) {
 	 * shows you 80.0 puts a five-calorie disagreement between two screens for no
 	 * gain — precision that isn't real is worse than none.
 	 */
-	function planInput(startDate: string, endDate: string, seedWeightKg: number) {
+	function planInput(startDate: string, endDate: string, seedWeightKg: number, sessions: EnergySession[]) {
 		const stats = bodyStats.value!
 		const startWeightKg = Math.round(seedWeightKg * 10) / 10
 		return {
@@ -175,7 +180,7 @@ export function useFuelPlan(src: FuelSources) {
 			startDate,
 			endDate,
 			targetDate: goalDate.value,
-			sessions: plannedSessions.value,
+			sessions,
 		}
 	}
 
@@ -183,7 +188,7 @@ export function useFuelPlan(src: FuelSources) {
 
 	const plan = computed<EnergyPlan | null>(() => {
 		if (blocked.value) return null
-		return buildEnergyPlan(planInput(mondayISO.value, horizonEnd.value, currentWeightKg.value!))
+		return buildEnergyPlan(planInput(mondayISO.value, horizonEnd.value, currentWeightKg.value!, liveSessions.value))
 	})
 
 	/** Date → that day's targets. The whole point of this module. */
@@ -218,12 +223,16 @@ export function useFuelPlan(src: FuelSources) {
 		const at = trendWeightAt(smoothed.value, weekStart, WEIGH_IN_WINDOW_DAYS)
 		if (at === null) return null
 		const end = format(addDays(parseISO(weekStart), 6), 'yyyy-MM-dd')
-		return buildEnergyPlan(planInput(weekStart, end, at))?.weeks[0] ?? null
+		return buildEnergyPlan(planInput(weekStart, end, at, plannedSessions.value))?.weeks[0] ?? null
 	}
+
+	/** This week as planned: skipped sessions stay in, so the review can notice them. */
+	const thisWeekPlanned = computed(() => (blocked.value ? null
+		: buildEnergyPlan(planInput(mondayISO.value, horizonEnd.value, currentWeightKg.value!, plannedSessions.value))?.weeks[0] ?? null))
 
 	/** Review of the week containing `anchor`. Null when it can't be graded. */
 	function reviewWeek(weekStart: string): FuelWeekReview | null {
-		const week = weekStart === mondayISO.value ? thisWeek.value : retroWeek(weekStart)
+		const week = weekStart === mondayISO.value ? thisWeekPlanned.value : retroWeek(weekStart)
 		if (!week) return null
 		const end = format(addDays(parseISO(weekStart), 6), 'yyyy-MM-dd')
 
@@ -265,7 +274,7 @@ export function useFuelPlan(src: FuelSources) {
 		goalWeightKg,
 		goalDate,
 		horizonEnd,
-		sessions: plannedSessions,
+		sessions: liveSessions,
 		dayFuel,
 		todayFuel,
 		thisWeek,

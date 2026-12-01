@@ -102,7 +102,9 @@
              answer it lived on another page entirely. -->
         <div v-if="viewMode === 'week' && weekSummary.sessions" class="wv-summary">
           <span class="wvs-item"><strong class="mono">{{ weekSummary.sessions }}</strong> session{{ weekSummary.sessions === 1 ? '' : 's' }}</span>
-          <span v-if="weekSummary.km" class="wvs-item"><strong class="mono">{{ fmtKm(weekSummary.km) }}</strong> km planned</span>
+          <span v-if="weekSummary.km" class="wvs-item"><strong class="mono">{{ weekSummary.doneKm ? fmtKm(weekSummary.doneKm) + ' / ' : '' }}{{ fmtKm(weekSummary.km) }}</strong> km running</span>
+          <span v-if="weekSummary.long" class="wvs-item"><strong class="mono">{{ fmtKm(weekSummary.long) }}</strong> km longest</span>
+          <span v-if="weekSummary.minutes" class="wvs-item"><strong class="mono">{{ fmtHours(weekSummary.minutes) }}</strong> h training</span>
           <span v-if="weekSummary.gym" class="wvs-item"><strong class="mono">{{ weekSummary.gym }}</strong> gym</span>
           <span v-if="weekSummary.done" class="wvs-item wvs-done"><strong class="mono">{{ weekSummary.done }}</strong> done</span>
           <span v-if="weekFuel" class="wvs-item wvs-fuel"
@@ -113,6 +115,13 @@
           <span v-if="weekSummary.deltaLabel" class="wvs-delta" :class="weekSummary.deltaClass"
             title="Against the week before. A jump of more than about 10% is where injuries come from.">
             {{ weekSummary.deltaLabel }}
+          </span>
+        </div>
+
+        <div v-if="viewMode === 'week' && weekMuscles.length" class="wv-muscles">
+          <span class="wvm-label" title="Working sets this week, against the range that builds muscle alongside endurance training">Sets per muscle</span>
+          <span v-for="m in weekMuscles" :key="m.muscle" class="wvm-chip" :class="m.state" :title="m.title">
+            {{ m.muscle }} <strong class="mono">{{ m.sets }}</strong>
           </span>
         </div>
 
@@ -179,8 +188,12 @@
                     </span>
                     <span v-if="w.gymType" class="wv-pill">{{ w.gymType }}</span>
                   </div>
-                  <ul v-if="noteSteps(w).length" class="wv-steps">
-                    <li v-for="(step, i) in noteSteps(w)" :key="i">{{ step }}</li>
+                  <div v-if="resultsFor(w).length" class="wv-results">
+                    <span v-for="r in resultsFor(w)" :key="r.text" class="wv-result" :class="{ warn: r.warn }">{{ r.text }}</span>
+                  </div>
+                  <GymExerciseList v-if="getWorkoutType(w) === 'gym'" :workout="w" :history="workouts" />
+                  <ul v-if="stepsFor(w).length" class="wv-steps">
+                    <li v-for="(step, i) in stepsFor(w)" :key="i" :class="{ key: step.startsWith('Main set') }">{{ step }}</li>
                   </ul>
                 </div>
               </div>
@@ -189,12 +202,13 @@
           </div>
         </div>
 
-        <div v-if="viewMode === 'month'" class="calendar-grid days-header">
+        <div v-if="viewMode === 'month'" class="calendar-grid days-header" :class="{ 'with-totals': !isNarrow }">
           <div v-for="(day, i) in weekDays" :key="day" class="dh-cell" :class="{ we: i >= 5 }">{{ day }}</div>
+          <div v-if="!isNarrow" class="dh-cell dh-week">Week</div>
         </div>
-        <div v-if="viewMode === 'month'" class="calendar-grid cal-body">
-          <div v-for="day in days" :key="day.date.toISOString()"
-               class="day-cell"
+        <div v-if="viewMode === 'month'" class="calendar-grid cal-body" :class="{ 'with-totals': !isNarrow }">
+          <template v-for="(day, dayIndex) in days" :key="day.key">
+          <div class="day-cell"
                :class="{
                  'not-current-month': !day.isCurrentMonth,
                  'is-today': day.isToday,
@@ -249,6 +263,17 @@
               </button>
             </div>
           </div>
+          <button v-if="!isNarrow && dayIndex % 7 === 6" class="week-total" title="Open this week"
+            @click="openWeekFor(day.date)">
+            <template v-for="t in [monthWeekTotals[Math.floor(dayIndex / 7)]]" :key="day.key">
+              <span v-if="t.km"><strong class="mono">{{ fmtKm(t.km) }}</strong> km run</span>
+              <span v-if="t.long"><strong class="mono">{{ fmtKm(t.long) }}</strong> km long</span>
+              <span v-if="t.gym"><strong class="mono">{{ t.gym }}</strong> gym</span>
+              <span v-if="t.minutes"><strong class="mono">{{ fmtHours(t.minutes) }}</strong> h</span>
+              <span v-if="t.done" class="wt-done">{{ t.done }}/{{ t.sessions }} done</span>
+            </template>
+          </button>
+          </template>
         </div>
       </div>
       
@@ -452,10 +477,12 @@
               </div>
             </div>
 
-            <div v-if="noteSteps(selectedWorkout).length" class="rn-plan">
+            <GymExerciseList v-if="getWorkoutType(selectedWorkout) === 'gym'" class="rn-gym" :workout="selectedWorkout" :history="workouts" />
+
+            <div v-if="stepsFor(selectedWorkout).length" class="rn-plan">
               <span class="rn-plan-h">Session plan</span>
               <ul class="rn-steps">
-                <li v-for="(step, i) in noteSteps(selectedWorkout)" :key="i">{{ step }}</li>
+                <li v-for="(step, i) in stepsFor(selectedWorkout)" :key="i">{{ step }}</li>
               </ul>
             </div>
           </div>
@@ -480,7 +507,10 @@
             <button v-if="!selectedWorkout.isCompleted" @click="startCompletion" class="action-button primary save-button">
               <n-icon :component="CheckmarkOutline" /> Log as done
             </button>
-            <button v-else @click="goToDetails" class="action-button primary save-button">
+            <button v-if="selectedWorkout.isCompleted && getWorkoutType(selectedWorkout) === 'gym'" @click="startCompletion" class="action-button">
+              <n-icon :component="BarbellOutline" /> Log sets
+            </button>
+            <button v-if="selectedWorkout.isCompleted" @click="goToDetails" class="action-button primary save-button">
               <n-icon :component="MapOutline" /> View full details
             </button>
           </div>
@@ -611,12 +641,14 @@
             </div>
           </template>
 
-          <!-- Gym: total load -->
+          <!-- Gym: each exercise, set by set -->
           <template v-else-if="getWorkoutType(selectedWorkout) === 'gym'">
+            <GymLogger v-model="gymLog" :workout="selectedWorkout" :history="workouts" />
             <div class="form-row">
               <div class="form-group">
                 <label>Total load (kg)</label>
-                <input type="number" v-model="completionData.totalWeightLifted" min="0" step="5" />
+                <input v-if="loggedLoad" type="number" :value="loggedLoad" readonly />
+                <input v-else type="number" v-model="completionData.totalWeightLifted" min="0" step="5" />
               </div>
               <div class="form-group">
                 <label>Duration (min)</label>
@@ -624,8 +656,7 @@
               </div>
             </div>
             <p class="field-hint block">
-              Add up weight × reps for every working set — 3 sets of 8 at 100 kg is 2,400 kg.
-              This is what the Gym stats track, so count it the same way each time.
+              Fill in the sets above and the total adds itself up. Or leave them empty and type the total.
             </p>
           </template>
 
@@ -721,7 +752,12 @@ import {
   WatchOutline, WalkOutline, BarbellOutline, BicycleOutline, BedOutline, FitnessOutline,
   TrendingUpOutline, CameraOutline, FlameOutline, ChevronDownOutline,
 } from '@vicons/ionicons5';
-import { db } from '@/db';
+import { db, LOG_SAVED_AS_NOTES } from '@/db';
+import GymExerciseList from '@/components/gym/GymExerciseList.vue';
+import GymLogger from '@/components/gym/GymLogger.vue';
+import { useGymTemplates } from '@/gymTemplates';
+import { cleanLog, parseExercises, totalLoad, weeklySets, WEEKLY_SET_TARGETS, type Muscle } from '@/utils/gym';
+import { runCheck } from '@/utils/runHabits';
 import { isOwner } from '@/owner';
 
 const router = useRouter();
@@ -742,7 +778,7 @@ import {
   parseISO
 } from 'date-fns';
 import { enUS } from 'date-fns/locale';
-import type { Workout, AddWorkoutPayload, DailyWeight, CompleteWorkoutFormValues, RaceGoal, Activity, WorkoutTemplate } from '../types';
+import type { Workout, AddWorkoutPayload, DailyWeight, CompleteWorkoutFormValues, RaceGoal, Activity, WorkoutTemplate, SessionExercise } from '../types';
 import { buildWorkoutFromTemplate } from '@/utils/templateSession';
 import { templatesFromWorkoutRows } from '@/utils/templateDerive';
 import CustomModal from '../components/CustomModal.vue';
@@ -757,12 +793,14 @@ import PhotoEditor from '../components/PhotoEditor.vue';
 import { loadPhotos, photos, photosError } from '@/photos';
 import { dueLabel, framesFor, nextPhotoDue, POSES, type Pose } from '@/utils/progressPhotos';
 import { activityApi } from '../activities';
-import { targetForDate, hydrateSettings } from '@/settings';
+import { targetForDate, hydrateSettings, easyHrCap } from '@/settings';
 import { currentVdot, hydrateFitness, refreshFitness, setActivities, setWorkouts } from '@/fitness';
 import { sessionPace, type SessionPace } from '@/utils/paceAdvice';
 import { TARGET_ZONES, isFreeformTarget, zoneOptionFor } from '@/utils/targetZones';
 import { canonicalWorkoutType, noteSteps, type SportType } from '@/utils/workouts';
-import { buildActivityIndex, effectiveDistanceKm, effectiveWorkoutType, recordedEnergy, toActivityId } from '@/utils/workoutSport';
+import { buildActivityIndex, effectiveDistanceKm, effectiveWorkoutType, recordedEnergy, recordedHills, toActivityId } from '@/utils/workoutSport';
+import { gradeAdjustedPace } from '@/utils/analysis';
+import { fmtPace } from '@/utils/vdot';
 
 const isActionLoading = ref(false);
 const message = useMessage();
@@ -1013,6 +1051,8 @@ const showDetailsModal = ref(false);
 const selectedWorkout = ref<Workout | null>(null);
 const modalMode = ref<'view' | 'edit' | 'complete'>('view');
 const completionData = ref<Partial<CompleteWorkoutFormValues>>({});
+const gymLog = ref<SessionExercise[]>([]);
+const loggedLoad = computed(() => totalLoad(cleanLog(gymLog.value)));
 const stravaActivityOptions = ref<{ label: string; value: number; }[]>([]);
 const stravaActivities = ref<Activity[]>([]);
 
@@ -1168,6 +1208,7 @@ function openDetailsModal(workout: Workout) {
   // otherwise opened on the wrong option and were changed by saving.
   selectedWorkout.value = { ...workout, type: canonicalWorkoutType(workout) };
   modalMode.value = 'view';
+  gymLog.value = JSON.parse(JSON.stringify(workout.exercises ?? []));
   editTargetIsFreeform.value = isFreeformTarget(workout.targetPace);
   completionData.value = {
     notes: workout.notes || '',
@@ -1244,6 +1285,14 @@ async function handleSaveCompletion() {
       rpe: cleanNum(c.rpe),
       totalWeightLifted: cleanNum(c.totalWeightLifted),
     };
+    if (getWorkoutType(selectedWorkout.value) === 'gym') {
+      const done = cleanLog(gymLog.value);
+      // An empty list is only written to clear sets saved earlier.
+      if (done.length || selectedWorkout.value.exercises?.length) {
+        payload.exercises = done;
+        if (totalLoad(done)) payload.totalWeightLifted = totalLoad(done);
+      }
+    }
     // Never overwrite a field the form didn't show with an empty value.
     for (const k of Object.keys(payload)) if (payload[k] === undefined) delete payload[k];
 
@@ -1267,7 +1316,11 @@ async function handleSaveCompletion() {
       delete payload.stravaActivityId;
     }
 
-    await db.completeWorkout(payload);
+    if (await db.completeWorkout(payload) === LOG_SAVED_AS_NOTES) {
+      message.warning(isOwner.value
+        ? 'Saved your sets as notes. Run supabase_gym_log.sql in the Supabase SQL editor to track them per exercise.'
+        : "Saved your sets as notes. Per-exercise tracking isn't set up on this account yet.", { duration: 10000 });
+    }
     showDetailsModal.value = false;
     await loadWorkouts();
     message.success('Logged. Nice work.');
@@ -1758,7 +1811,10 @@ function chipMeta(workout: Workout): string {
 }
 
 // -- Week view: full session detail for a single week --
-const viewMode = ref<'month' | 'week'>('month');
+const VIEW_KEY = 'scheduleView';
+const storedView = () => { try { return localStorage.getItem(VIEW_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } };
+const viewMode = ref<'month' | 'week'>(storedView());
+watch(viewMode, v => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ } });
 const currentWeek = ref(new Date());
 
 function setWeekView() {
@@ -1789,12 +1845,13 @@ const weekRangeLabel = computed(() => {
 });
 
 const fmtKm = (km: number) => (Number.isInteger(km) ? String(km) : km.toFixed(1));
+const fmtHours = (minutes: number) => (minutes / 60).toFixed(1);
 
 /** Planned running kilometres in the week containing `anchor`. */
 function weekTotals(anchor: Date) {
   const start = format(startOfWeek(anchor, { weekStartsOn: 1 }), 'yyyy-MM-dd');
   const end = format(endOfWeek(anchor, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-  let km = 0, sessions = 0, gym = 0, done = 0;
+  let km = 0, doneKm = 0, long = 0, minutes = 0, sessions = 0, gym = 0, done = 0;
   for (const w of workouts.value) {
     if (w.date < start || w.date > end) continue;
     const sport = getWorkoutType(w);
@@ -1802,9 +1859,17 @@ function weekTotals(anchor: Date) {
     sessions++;
     if (w.isCompleted === 1) done++;
     if (sport === 'gym') gym++;
-    if (sport === 'running' && w.distance) km += Number(w.distance) || 0;
+    // What happened where it has happened, the plan otherwise.
+    minutes += Number((w.isCompleted === 1 && w.actualDuration) || w.duration) || 0;
+    if (sport === 'running' && w.distance) {
+      const d = Number(w.distance) || 0;
+      km += d;
+      long = Math.max(long, d);
+      if (w.isCompleted === 1) doneKm += d;
+    }
   }
-  return { km: Math.round(km * 10) / 10, sessions, gym, done };
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return { km: round(km), doneKm: round(doneKm), long: round(long), minutes, sessions, gym, done };
 }
 
 /**
@@ -1829,6 +1894,55 @@ const weekSummary = computed(() => {
   }
   return { ...now, deltaLabel, deltaClass };
 });
+
+/** One total per row of the month grid. */
+const monthWeekTotals = computed(() =>
+  days.value.filter((_, i) => i % 7 === 0).map(d => weekTotals(d.date)));
+
+const { templates: gymTemplates, rows: gymRows } = useGymTemplates();
+
+/** Working sets per muscle in the week on screen, against what grows muscle. */
+const weekMuscles = computed(() => {
+  const start = format(startOfWeek(currentWeek.value, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+  const end = format(endOfWeek(currentWeek.value, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+  const week = workouts.value.filter(w => w.date >= start && w.date <= end && getWorkoutType(w) === 'gym');
+  return Object.entries(weeklySets(week, gymTemplates.value, gymRows.value)).map(([muscle, sets]) => {
+    const target = WEEKLY_SET_TARGETS[muscle as Muscle];
+    return {
+      muscle, sets,
+      state: !target ? '' : sets < target[0] ? 'low' : 'ok',
+      title: target ? `Aim for ${target[0]}–${target[1]} sets a week` : 'No weekly target',
+    };
+  }).sort((a, b) => b.sets - a.sets);
+});
+
+/** A gym list is drawn as exercises, so only the prose around it stays as bullets. */
+const stepsFor = (w: Workout) => {
+  if (getWorkoutType(w) !== 'gym') return noteSteps(w);
+  const parsed = parseExercises(w.notes);
+  return noteSteps(parsed.exercises.length >= 3 ? { ...w, notes: parsed.notes } : w);
+};
+
+/** What a finished session came to, with the habits worth flagging. */
+const resultsFor = (w: Workout) => {
+  if (w.isCompleted !== 1) return [];
+  const out: { text: string; warn?: boolean }[] = [];
+  const id = toActivityId(w.stravaActivityId);
+  const recording = stravaActivities.value.find(a => toActivityId(a.id) === id && id !== null);
+  const hr = recording?.average_heartrate ? Math.round(recording.average_heartrate) : null;
+  if (w.actualDuration) out.push({ text: `${w.actualDuration} min done` });
+  if (w.totalWeightLifted) out.push({ text: `${w.totalWeightLifted.toLocaleString()} kg lifted` });
+  if (w.rpe) out.push({ text: `effort ${w.rpe}/10` });
+  if (getWorkoutType(w) === 'running') {
+    const check = runCheck(w, hr, easyHrCap.value);
+    if (check.overHr) out.push({ text: `HR ${check.overHr.hr}, over your easy ceiling of ${check.overHr.cap}`, warn: true });
+    else if (hr) out.push({ text: `HR ${hr}` });
+    if (check.short) out.push({ text: `${check.short.done} of ${check.short.planned} km`, warn: true });
+    const gap = recording ? gradeAdjustedPace(recording) : null;
+    if (gap && Math.abs(gap.factor - 1) >= 0.02) out.push({ text: `Hills: same effort as ${fmtPace(Math.round(1000 / gap.speed))}/km on the flat` });
+  }
+  return out;
+};
 
 const weekDetailed = computed(() => {
   const start = startOfWeek(currentWeek.value, { weekStartsOn: 1 });
@@ -1898,6 +2012,7 @@ const fuel = useFuelPlan({
   sportOf: getWorkoutType,
   kmOf: w => effectiveDistanceKm(w, activityIndex.value),
   recordedOf: w => recordedEnergy(w, activityIndex.value),
+  hillOf: w => recordedHills(w, activityIndex.value),
   goalDate: nextRaceDate,
 });
 
@@ -1949,6 +2064,7 @@ const hasStats = (w: Workout) => !!(w.distance || w.duration || w.targetPace || 
  */
 const paceSources = computed(() => ({
   currentVdot: currentVdot.value,
+  easyHrCap: easyHrCap.value,
   goalFor: (date: string) => {
     const t = targetForDate(date);
     return t ? { vdot: t.neededVdot, distanceM: t.distanceM, name: t.name, terrain: t.terrainFactor } : null;
@@ -2010,18 +2126,34 @@ async function loadWorkouts() {
   // A completed run is a VDOT sample. Keep the fitness store in step so paces,
   // projections and goal verdicts re-derive the moment a session is logged.
   setWorkouts(workouts.value);
+  openPendingLog();
+}
+
+/** `?open=log&id=` asks for one session's logging form as soon as it has loaded. */
+const pendingLogId = ref<number | null>(null);
+function openPendingLog() {
+  const w = workouts.value.find(x => x.id === pendingLogId.value);
+  if (!w) return;
+  pendingLogId.value = null;
+  openDetailsModal(w);
+  startCompletion();
 }
 async function loadDailyWeights() { dailyWeights.value = await db.getDailyWeights(); }
 
 /** Bulk import adds activities (and optionally workouts): re-read both. */
 async function onActivitiesImported() {
-  await Promise.all([loadWorkouts(), refreshFitness()]);
+  await Promise.all([
+    loadWorkouts(),
+    refreshFitness(),
+    activityApi.getAllActivities().then(a => { stravaActivities.value = a; }),
+  ]);
 }
 
 // Pace advice needs the active goal (settings) and current fitness. The activity
 // list is needed up front too: it's what corrects each workout's sport.
 const loadAll = () => {
   loadWorkouts(); loadDailyWeights(); loadRaceGoals();
+  useGymTemplates();
   db.getWorkoutTemplates().then(t => { templates.value = t; }).catch(() => { /* library empty or table missing */ });
   hydrateSettings(); hydrateFitness();
   activityApi.getAllActivities()
@@ -2041,7 +2173,8 @@ watch(() => route.query.open, open => {
   if (open === 'import') showActivityImport.value = true;
   else if (open === 'plan') showBuildPlan.value = true;
   else if (open === 'add') openAddWorkoutModal(null);
-  const { open: _drop, ...rest } = route.query;
+  else if (open === 'log') { pendingLogId.value = Number(route.query.id); openPendingLog(); }
+  const { open: _drop, id: _id, ...rest } = route.query;
   router.replace({ query: rest });
 }, { immediate: true });
 
@@ -2050,6 +2183,19 @@ watch(() => route.query.open, open => {
 
 <style scoped>
 .label-hint { font-weight: 400; color: var(--text-muted); font-size: 0.78rem; }
+
+.wv-muscles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 18px; border-top: 1px solid var(--border-color); }
+.wvm-label { font-size: 0.74rem; color: var(--text-muted); margin-right: 4px; cursor: help; }
+.wvm-chip { font-size: 0.74rem; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+.wvm-chip strong { color: var(--text-color); margin-left: 2px; }
+.wvm-chip.ok strong { color: var(--success-color); }
+.wvm-chip.low { background: var(--warning-soft); }
+.wvm-chip.low strong { color: var(--warning-color); }
+.wv-results { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.wv-result { font-size: 0.74rem; color: var(--text-secondary); padding: 2px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--border-color); }
+.wv-result.warn { color: var(--warning-color); background: var(--warning-soft); box-shadow: none; font-weight: 600; }
+.wv-steps li.key { color: var(--text-color); font-weight: 600; }
+.rn-gym { margin: 0; padding: 0 16px 14px; }
 
 /* Week summary strip */
 .wv-summary {
@@ -2346,6 +2492,22 @@ watch(() => route.query.open, open => {
 }
 /* Weekends read slightly brighter so the week's shape is obvious at a glance. */
 .dh-cell.we { color: var(--text-secondary); }
+
+.calendar-grid.with-totals { grid-template-columns: repeat(7, minmax(0, 1fr)) 92px; }
+.week-total {
+  background: var(--surface-2); border: none; cursor: pointer; font: inherit;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 10px;
+  font-size: 0.72rem; color: var(--text-muted); text-align: left; overflow: hidden;
+}
+.week-total strong { color: var(--text-color); font-size: 0.82rem; }
+.week-total:hover { background: var(--surface-hover); }
+.wt-done { color: var(--success-color); }
+/* The totals column needs room; without it the day cells keep their width. */
+.calendar-container { container: cal / inline-size; }
+@container cal (max-width: 760px) {
+  .calendar-grid.with-totals { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .week-total, .dh-week { display: none; }
+}
 
 /* Every row is exactly this tall. Rows used to grow with their busiest day, so
    the grid came out lumpy and you couldn't scan across a week. */

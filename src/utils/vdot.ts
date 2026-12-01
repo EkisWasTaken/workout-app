@@ -42,12 +42,15 @@ function velocityForVo2(vo2: number): number {
 	return (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a)
 }
 
+/** A marathon plus rounding. Longer events (ultras, ski races) aren't what the model describes. */
+export const MAX_VDOT_DISTANCE_M = 43_000
+
 /**
  * VDOT implied by covering `distanceM` metres in `timeSecs` seconds.
  * Returns null for inputs too short or slow to model meaningfully.
  */
 export function vdotFromRace(distanceM: number, timeSecs: number): number | null {
-	if (!(distanceM > 400) || !(timeSecs > 60)) return null
+	if (!(distanceM > 400) || distanceM > MAX_VDOT_DISTANCE_M || !(timeSecs > 60)) return null
 	const minutes = timeSecs / 60
 	const v = distanceM / minutes
 	if (v < 100 || v > 500) return null // outside the model's useful range

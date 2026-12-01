@@ -109,7 +109,12 @@ export interface EnergySession {
 	 */
 	recordedKcal?: number | null
 	recordedMin?: number | null
+	/** Energy cost of a recorded run's hills against the same distance on the flat. */
+	hillFactor?: number | null
 }
+
+/** How far altitude may move a run's cost; beyond this the trace is more likely wrong. */
+export const HILL_FACTOR_RANGE: [number, number] = [0.95, 1.2]
 
 /**
  * How far a watch's figure may pull a run away from the model's estimate.
@@ -142,7 +147,9 @@ export function sessionKcal(session: EnergySession, weightKg: number): number {
 function estimatedKcal(session: EnergySession, weightKg: number): number {
 	const { sport } = session
 	if (sport === 'running' && session.km && session.km > 0) {
-		return Math.round(RUN_KCAL_PER_KG_KM * weightKg * session.km)
+		const [lo, hi] = HILL_FACTOR_RANGE
+		const hills = Math.max(lo, Math.min(hi, session.hillFactor || 1))
+		return Math.round(RUN_KCAL_PER_KG_KM * weightKg * session.km * hills)
 	}
 	const minutes = session.durationMin && session.durationMin > 0
 		? session.durationMin
