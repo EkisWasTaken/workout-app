@@ -2,21 +2,28 @@
 /**
  * Lines and dots over a time axis, with a crosshair tooltip and goal lines.
  *
- * Covers every "something over time" chart on the stats pages: training load
- * (three lines), aerobic pace (dots plus a rolling median), VDOT (dots, a
- * fitness line and goal lines), body weight.
+ * Covers every "something over time" chart on the stats pages: training load,
+ * freshness, aerobic pace (dots plus a rolling median), the goal estimate, body
+ * weight, bike power.
  *
- * Unovis feeds one data table to every component in a container, so the series
- * are merged into rows keyed by timestamp here. A line with no value on a row is
- * simply undefined there — either a gap, or bridged when `connectGaps` is set.
+ * Drawn with D3 into the <svg> below. Every point of every series is drawn and
+ * the plot is clipped to the visible range, so changing the range only changes
+ * the scales: lines and dots slide to their new place instead of redrawing.
+ * The first time the chart scrolls into view, lines draw themselves in and the
+ * dots follow (unless motion is off).
  */
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
-import {
-	VisArea, VisAxis, VisCrosshair, VisLine, VisPlotline, VisScatter, VisTooltip, VisXYContainer,
-} from '@unovis/vue'
+import { pointer, select } from 'd3-selection'
+import { scaleLinear, type ScaleLinear } from 'd3-scale'
+import { axisBottom, axisLeft } from 'd3-axis'
+import { area, curveLinear, curveMonotoneX, line } from 'd3-shape'
+import { bisector } from 'd3-array'
+import { easeBackOut } from 'd3-ease'
 import { format } from 'date-fns'
-import { chartTooltip, fillRows, paddedDomain, progressVerdict, timeTickFormat, timeTickValues, windowProgress, type Direction, type TipRow } from './charts'
+import { chartTooltip, paddedDomain, progressVerdict, timeTickFormat, timeTickValues, windowProgress, type Direction, type TipRow } from './charts'
+import { DRAW_MS, drawLineIn, layer, move, placeTip, setPath, textWidth, type DrawMode, type Sel } from './draw'
+import { motionOK, useChartWidth, useInView } from './motion'
 
 export interface SeriesPoint {
 	x: number
@@ -114,10 +121,16 @@ const props = withDefaults(defineProps<{
 })
 
 type Row = { x: number; [k: string]: number | string | boolean | undefined }
+type Pt = SeriesPoint & { y: number }
+const ok = (p: SeriesPoint): p is Pt => p.y !== null && Number.isFinite(p.y)
 
 const narrow = useMediaQuery('(max-width: 768px)')
 const chartHeight = computed(() => (narrow.value ? Math.round(props.height * 0.87) : props.height))
 
+/** Each series with its points in time order. */
+const sorted = computed(() => props.series.map(s => ({ ...s, points: [...s.points].sort((a, b) => a.x - b.x) })))
+
+/** Every timestamp with the value of each series there: what the crosshair snaps to. */
 const rows = computed<Row[]>(() => {
 	const byX = new Map<number, Row>()
 	for (const s of props.series) {
@@ -130,7 +143,6 @@ const rows = computed<Row[]>(() => {
 			if (!row) byX.set(px, (row = { x: px }))
 			if (p.y !== null && Number.isFinite(p.y)) row[s.key] = p.y
 			if (p.note) row[`${s.key}:note`] = p.note
-			if (p.emphasis) row[`${s.key}:em`] = true
 		}
 	}
 	return [...byX.values()].sort((a, b) => a.x - b.x)
@@ -156,7 +168,7 @@ const visible = computed(() => rows.value.filter(r => r.x >= cutoff.value))
 
 // ─── progress ─────────────────────────────────────────────────────────────────
 
-const progressSeries = computed(() => props.progress ? props.series.find(s => s.key === props.progress!.series) : undefined)
+const progressSeries = computed(() => props.progress ? sorted.value.find(s => s.key === props.progress!.series) : undefined)
 const change = computed(() => {
 	const spec = props.progress, s = progressSeries.value
 	if (!spec || !s) return null
@@ -179,41 +191,6 @@ const arrow = computed(() => {
 	return (c.delta > 0) !== props.reverseY ? '↑' : '↓'
 })
 
-/**
- * The progress line, carried forward across gaps, from where the range starts:
- * the shaded band between it and the start level is the change itself.
- */
-const fillKey = '__progress'
-const progressRows = computed<Row[]>(() => {
-	const c = change.value, key = props.progress?.series
-	if (!c || !key) return visible.value
-	let last: number | undefined
-	return visible.value.map(r => {
-		const v = r[key]
-		if (typeof v === 'number' && r.x >= c.startX) last = v
-		// Unovis stacks an area on its baseline, so it takes the change from the start, not the value.
-		return last === undefined || r.x > c.endX ? r : { ...r, [fillKey]: last - c.start }
-	})
-})
-
-/** Bands are clipped to what the chart shows, so an open-ended one still fits. */
-const bandBottom = (b: Band) => Math.max(b.from, yDomain.value?.[0] ?? b.from)
-const bandTop = (b: Band) => Math.min(b.to, yDomain.value?.[1] ?? b.to)
-
-const areas = computed(() => props.series.filter(s => s.area))
-const areaKey = (key: string) => `__area:${key}`
-/** Each filled series, drawn between its own first and last point and measured from the floor. */
-const data = computed<Row[]>(() => {
-	let out = progressRows.value
-	const floor = yDomain.value?.[0]
-	if (floor === undefined) return out
-	for (const s of areas.value) out = fillRows(out, areaKey(s.key), s.key, s.points, floor)
-	return out
-})
-const isEnd = (d: Row) => !!change.value && d.x === change.value.endX
-
-const lines = computed(() => props.series.filter(s => s.kind === 'line'))
-const dots = computed(() => props.series.filter(s => s.kind === 'dots'))
 const loud = computed(() => props.series.filter(s => !s.quiet))
 
 const xDomain = computed<[number, number] | undefined>(() => {
@@ -240,34 +217,249 @@ const yDomain = computed(() => {
 const xTick = computed(() => timeTickFormat(xDomain.value ? xDomain.value[1] - xDomain.value[0] : 0))
 const xTickValues = computed(() => {
 	const d = xDomain.value
-	return d ? timeTickValues(d[0], d[1], narrow.value ? 4 : 7) : undefined
+	return d ? timeTickValues(d[0], d[1], narrow.value ? 4 : 7) : []
 })
-const yTick = (v: number | Date) => props.yFormat(Number(v))
 
-const accessor = (key: string) => (d: Row) => (typeof d[key] === 'number' ? (d[key] as number) : undefined)
-const x = (d: Row) => d.x
+/** Rows the tooltip can land on: visible, with a value for at least one named series. */
+const tipRows = computed(() => visible.value.filter(r => loud.value.some(s => typeof r[s.key] === 'number')))
 
-const crosshairY = computed(() => loud.value.map(s => accessor(s.key)))
-const crosshairColor = (_: Row, i: number) => loud.value[i]?.color
-
-function template(d: Row | undefined) {
-	if (!d) return ''
-	const tipRows: TipRow[] = []
+function template(d: Row) {
+	const out: TipRow[] = []
 	let note: string | null = null
 	for (const s of loud.value) {
 		const v = d[s.key]
 		if (typeof v !== 'number') continue
-		tipRows.push({ label: s.label, value: props.yFormat(v), color: s.color, line: s.kind === 'line' })
+		out.push({ label: s.label, value: props.yFormat(v), color: s.color, line: s.kind === 'line' })
 		note ??= (d[`${s.key}:note`] as string | undefined) ?? null
 	}
-	if (!tipRows.length) return ''
-	return chartTooltip(format(new Date(d.x), props.dateFormat), tipRows, note)
+	return out.length ? chartTooltip(format(new Date(d.x), props.dateFormat), out, note) : ''
 }
 
 const legendItems = computed(() => [
 	...loud.value.map(s => ({ label: s.label, color: s.color, kind: s.kind, dash: !!s.dash })),
 	...props.goals.map(g => ({ label: g.label, color: g.color, kind: 'goal' as const, dash: true })),
 ])
+
+/** What a screen reader hears instead of the picture. */
+const ariaLabel = computed(() => {
+	const d = xDomain.value
+	if (!d) return 'Chart: no data yet'
+	const names = loud.value.map(s => s.label).join(', ')
+	const latest = loud.value.map(s => {
+		const last = [...s.points].reverse().find(ok)
+		return last ? `${s.label} ${props.yFormat(last.y)}` : null
+	}).filter(Boolean).join(', ')
+	return [
+		`${names} from ${format(d[0], 'd MMM yyyy')} to ${format(d[1], 'd MMM yyyy')}.`,
+		latest && `Latest: ${latest}.`,
+		change.value && `${change.value.text}.`,
+		...props.goals.map(g => `${g.label}: ${props.yFormat(g.value)}.`),
+	].filter(Boolean).join(' ')
+})
+
+// ─── drawing ──────────────────────────────────────────────────────────────────
+
+const M = { top: 8, right: 10, bottom: 26 }
+const box = ref<HTMLDivElement>()
+const svgRef = ref<SVGSVGElement>()
+const tipRef = ref<HTMLDivElement>()
+const width = useChartWidth(box)
+const shown = useInView(box)
+const clipId = `vc-clip-${useId().replace(/[^\w-]/g, '')}`
+
+/** The scales of the last draw, for the pointer handlers. */
+let scales: { x: ScaleLinear<number, number>; y: ScaleLinear<number, number>; plot: SVGGElement } | null = null
+
+function draw(mode: DrawMode) {
+	const xd = xDomain.value, yd = yDomain.value
+	if (!svgRef.value || !shown.value) return
+	const svg: Sel = select(svgRef.value)
+	const W = width.value, H = chartHeight.value
+	if (mode !== 'update') svg.selectAll('*').interrupt()
+	svg.attr('width', W).attr('height', H)
+	if (!W || !xd || !yd) { svg.selectAll('*').remove(); scales = null; return }
+	const enter = mode === 'enter'
+	/** Fades a layer in on entry; otherwise just sets where it ends up. */
+	const appear = (sel: Sel, opacity: number, delay = 0) => enter
+		? sel.style('opacity', 0).transition().delay(delay).duration(500).style('opacity', opacity)
+		: sel.style('opacity', opacity)
+
+	const yTicks = scaleLinear().domain(yd).ticks(4)
+	const left = Math.ceil(textWidth(svg, yTicks.map(props.yFormat))) + 10
+	const iw = Math.max(10, W - left - M.right), ih = Math.max(10, H - M.top - M.bottom)
+	const x = scaleLinear().domain(xd).range([0, iw])
+	const y = scaleLinear().domain(yd).range(props.reverseY ? [0, ih] : [ih, 0])
+
+	// Clipped to the plot across, with room above and below for a dot on the edge.
+	const clip = svg.selectAll('defs').data([0]).join('defs')
+		.selectAll('clipPath').data([0]).join('clipPath').attr('id', clipId)
+		.selectAll('rect').data([0]).join('rect')
+	clip.attr('x', -4).attr('y', -8).attr('width', iw + 8).attr('height', ih + 16)
+
+	const root = layer(svg, 'vc-root').attr('transform', `translate(${left},${M.top})`)
+	move(layer(root, 'vc-y vc-axis'), mode)
+		.call(axisLeft(y).tickValues(yTicks).tickFormat(v => props.yFormat(+v)).tickSize(-iw).tickPadding(8))
+	move(layer(root, 'vc-x vc-axis').attr('transform', `translate(0,${ih})`), mode)
+		.call(axisBottom(x).tickValues(xTickValues.value).tickFormat(v => xTick.value(+v)).tickSize(0).tickPadding(9))
+
+	const plot = layer(root, 'vc-plot').attr('clip-path', `url(#${clipId})`)
+
+	// Bands, clipped to what the chart shows so an open-ended one still fits.
+	const bandBox = (b: Band) => {
+		const a = y(Math.max(b.from, yd[0])), c = y(Math.min(b.to, yd[1]))
+		return { top: Math.min(a, c), h: Math.max(0, Math.abs(a - c)) }
+	}
+	const bands = layer(plot, 'vc-bands').selectAll<SVGRectElement, Band>('rect')
+		.data(props.bands, b => b.label).join('rect')
+		.attr('x', 0).attr('width', iw).style('fill', b => b.color)
+	move(bands, mode).attr('y', b => bandBox(b).top).attr('height', b => bandBox(b).h)
+	appear(bands, 0.13)
+
+	// Ground shaded under a line, from its first point to its last.
+	const floor = y(yd[0])
+	const areas = layer(plot, 'vc-areas').selectAll<SVGPathElement, ChartSeries>('path')
+		.data(sorted.value.filter(s => s.area), s => s.key).join('path')
+		.style('fill', s => s.color)
+		.each(function (s) {
+			const pts = s.points.filter(ok)
+			setPath(select(this), area<Pt>().x(p => x(p.x)).y0(floor).y1(p => y(p.y)).curve(curveMonotoneX)(pts) ?? '', pts.length, mode)
+		})
+	appear(areas, 0.16, DRAW_MS * 0.5)
+
+	// Progress: the distance travelled since the start of the range, and where that started.
+	const c = change.value, ps = progressSeries.value
+	const progressPts = c && ps && c.verdict !== 'steady'
+		? [ps.points.filter(p => ok(p) && p.x >= c.startX && p.x <= c.endX) as Pt[]] : []
+	const progress = layer(plot, 'vc-progress').selectAll<SVGPathElement, Pt[]>('path')
+		.data(progressPts).join('path')
+		.style('fill', changeColor.value)
+		.each(function (pts) {
+			setPath(select(this), area<Pt>().x(p => x(p.x)).y0(y(c!.start)).y1(p => y(p.y)).curve(curveMonotoneX)(pts) ?? '', pts.length, mode)
+		})
+	appear(progress, 0.14, DRAW_MS)
+
+	const start = layer(plot, 'vc-start').selectAll<SVGGElement, number>('g')
+		.data(c ? [c.start] : []).join(e => {
+			const g = e.append('g')
+			g.append('line')
+			g.append('text').attr('x', 4).attr('dy', 14)
+			return g
+		})
+	start.select('line').attr('x2', iw)
+	start.select('text').text(v => `Start ${props.yFormat(v)}`)
+	move(start, mode).attr('transform', v => `translate(0,${y(v)})`)
+	appear(start, 1, DRAW_MS)
+
+	// Lines.
+	const lines = layer(plot, 'vc-lines').selectAll<SVGPathElement, ChartSeries>('path')
+		.data(sorted.value.filter(s => s.kind === 'line'), s => s.key).join('path')
+		.style('stroke', s => s.color)
+		.attr('stroke-width', s => s.width ?? 2)
+		.style('stroke-dasharray', s => s.dash?.join(' ') ?? null)
+		.style('stroke-dashoffset', null)
+		.style('opacity', 1)
+	lines.each(function (s) {
+		const pts = s.connectGaps ? s.points.filter(ok) : s.points
+		const gen = line<SeriesPoint>().x(p => x(p.x)).y(p => y(p.y!)).defined(ok).curve(s.straight ? curveLinear : curveMonotoneX)
+		const path = select(this)
+		setPath(path, gen(pts) ?? '', pts.length, mode)
+		if (enter) s.dash ? appear(path, 1) : drawLineIn(path)
+	})
+
+	// Dots, keyed by series and time so they slide when the range changes.
+	type Dot = { key: string; p: Pt; s: ChartSeries; i: number; n: number }
+	const dots: Dot[] = sorted.value.filter(s => s.kind === 'dots').flatMap(s => {
+		const seen = new Map<number, number>()
+		const pts = s.points.filter(ok)
+		return pts.map((p, i) => {
+			const k = seen.get(p.x) ?? 0
+			seen.set(p.x, k + 1)
+			return { key: `${s.key}|${p.x}|${k}`, p, s, i, n: pts.length }
+		})
+	})
+	const r = (d: Dot) => ((d.s.size ?? 7) * (d.p.emphasis ? 1.8 : 1)) / 2
+	const circles = layer(plot, 'vc-dots').selectAll<SVGCircleElement, Dot>('circle')
+		.data(dots, d => d.key).join(
+			e => e.append('circle').attr('cx', d => x(d.p.x)).attr('cy', d => y(d.p.y)).attr('r', mode === 'update' ? 0 : r),
+			u => u,
+			ex => { mode === 'update' ? ex.transition().duration(300).style('opacity', 0).remove() : ex.remove() },
+		)
+		.style('opacity', null)
+		.style('fill', d => d.s.color)
+		.style('stroke', d => (d.p.emphasis ? 'var(--text-color)' : 'none'))
+		.attr('stroke-width', d => (d.p.emphasis ? 2 : 0))
+	move(circles, mode).attr('cx', d => x(d.p.x)).attr('cy', d => y(d.p.y)).attr('r', r)
+	if (enter) {
+		circles.attr('r', 0).transition()
+			.delay(d => DRAW_MS * 0.8 + (d.i / d.n) * 400).duration(350).ease(easeBackOut)
+			.attr('r', r)
+	}
+
+	// The marker on the latest value of the progress line.
+	const end = layer(plot, 'vc-end').selectAll<SVGCircleElement, number>('circle')
+		.data(c && ps ? [0] : []).join('circle')
+		.attr('r', 5.5).style('fill', () => ps?.color ?? null)
+	if (c) move(end, mode).attr('cx', x(c.endX)).attr('cy', y(c.end))
+	appear(end, 1, DRAW_MS)
+
+	const goals = layer(plot, 'vc-goals').selectAll<SVGGElement, GoalLine>('g')
+		.data(props.goals, g => g.label).join(e => {
+			const g = e.append('g')
+			g.append('line')
+			g.append('text').attr('x', 4).attr('dy', -5)
+			return g
+		})
+	goals.select('line').attr('x2', iw).style('stroke', g => g.color)
+	goals.select('text').style('fill', g => g.color).text(g => g.label)
+	move(goals, mode).attr('transform', g => `translate(0,${y(g.value)})`)
+	appear(goals, 1, DRAW_MS * 0.6)
+
+	// Crosshair and the invisible rectangle that catches the pointer.
+	const cross = layer(root, 'vc-cross').style('display', 'none')
+	cross.selectAll('line').data([0]).join('line').attr('y1', 0).attr('y2', ih)
+	layer(root, 'vc-hit').selectAll('rect').data([0]).join('rect')
+		.attr('width', iw).attr('height', ih)
+		.on('pointermove pointerdown', showTip)
+		.on('pointerleave', (ev: PointerEvent) => (ev.pointerType === 'touch' ? hideSoon() : hideTip()))
+	scales = { x, y, plot: root.node() as SVGGElement }
+}
+
+let hideTimer: ReturnType<typeof setTimeout> | undefined
+function hideTip() {
+	clearTimeout(hideTimer)
+	if (tipRef.value) tipRef.value.hidden = true
+	if (svgRef.value) select(svgRef.value).select('.vc-cross').style('display', 'none')
+}
+/** A finger lifting is a pointerleave too: keep the reading up long enough to read it. */
+const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hideTip, 2500) }
+
+function showTip(ev: PointerEvent) {
+	const sc = scales, candidates = tipRows.value
+	if (!sc || !candidates.length || !box.value || !tipRef.value) return
+	clearTimeout(hideTimer)
+	const [mx] = pointer(ev, sc.plot)
+	const row = candidates[bisector<Row, number>(r => r.x).center(candidates, sc.x.invert(mx))]
+	const px = sc.x(row.x)
+	const cross = select(sc.plot).select('.vc-cross').style('display', null)
+	cross.select('line').attr('x1', px).attr('x2', px)
+	cross.selectAll<SVGCircleElement, ChartSeries>('circle')
+		.data(loud.value.filter(s => typeof row[s.key] === 'number'), s => s.key).join('circle')
+		.attr('r', 4).attr('cx', px).attr('cy', s => sc.y(row[s.key] as number)).style('fill', s => s.color)
+	const [bx, by] = pointer(ev, box.value)
+	placeTip(tipRef.value, box.value, bx, by, template(row))
+}
+
+const animate = () => (motionOK.value ? 'update' : 'instant')
+watch(shown, v => v && draw(motionOK.value ? 'enter' : 'instant'))
+watch([width, chartHeight], () => draw('instant'))
+watch([() => props.series, () => props.goals, () => props.bands, () => props.reverseY, rangeDays], () => {
+	hideTip()
+	draw(animate())
+})
+onBeforeUnmount(() => {
+	clearTimeout(hideTimer)
+	if (svgRef.value) select(svgRef.value).selectAll('*').interrupt()
+})
 </script>
 
 <template>
@@ -294,107 +486,10 @@ const legendItems = computed(() => [
 				</li>
 			</ul>
 		</div>
-		<VisXYContainer
-			class="vc-draw"
-			:data="data"
-			:height="chartHeight"
-			:x-domain="xDomain"
-			:y-domain="yDomain"
-			:y-direction="reverseY ? 'south' : 'north'"
-			:margin="{ top: 6, right: 8 }"
-			:duration="0"
-		>
-			<VisArea
-				v-for="b in bands"
-				:key="'band-' + b.label"
-				:x="x"
-				:y="() => bandTop(b) - bandBottom(b)"
-				:baseline="() => bandBottom(b)"
-				:color="b.color"
-				:opacity="0.13"
-			/>
-			<VisArea
-				v-for="s in areas"
-				:key="'area-' + s.key"
-				:x="x"
-				:y="accessor(areaKey(s.key))"
-				:baseline="() => yDomain?.[0] ?? 0"
-				:color="s.color"
-				:opacity="0.16"
-				curve-type="monotoneX"
-			/>
-			<VisArea
-				v-if="change && change.verdict !== 'steady'"
-				:x="x"
-				:y="accessor(fillKey)"
-				:baseline="() => change!.start"
-				:color="changeColor"
-				:opacity="0.14"
-				curve-type="monotoneX"
-			/>
-			<VisPlotline
-				v-if="change"
-				axis="y"
-				:value="change.start"
-				color="var(--text-muted)"
-				line-style="dash"
-				:label-text="'Start ' + yFormat(change.start)"
-				label-position="bottom-left"
-				label-color="var(--text-muted)"
-			/>
-			<VisLine
-				v-for="s in lines"
-				:key="s.key"
-				:x="x"
-				:y="accessor(s.key)"
-				:color="s.color"
-				:line-width="s.width ?? 2"
-				:line-dash-array="s.dash"
-				:curve-type="s.straight ? 'linear' : 'monotoneX'"
-				:interpolate-missing-data="!!s.connectGaps"
-			/>
-			<VisScatter
-				v-for="s in dots"
-				:key="s.key"
-				:x="x"
-				:y="accessor(s.key)"
-				:color="s.color"
-				:size="(d: Row) => (d[`${s.key}:em`] ? (s.size ?? 7) * 1.8 : (s.size ?? 7))"
-				:stroke-color="(d: Row) => (d[`${s.key}:em`] ? 'var(--text-color)' : 'transparent')"
-				:stroke-width="(d: Row) => (d[`${s.key}:em`] ? 2 : 0)"
-			/>
-			<VisScatter
-				v-if="change && progressSeries"
-				:x="x"
-				:y="(d: Row) => (isEnd(d) ? change!.end : undefined)"
-				:color="progressSeries.color"
-				:size="11"
-				stroke-color="var(--surface-color)"
-				:stroke-width="2.5"
-			/>
-			<VisPlotline
-				v-for="g in goals"
-				:key="g.label"
-				axis="y"
-				:value="g.value"
-				:color="g.color"
-				line-style="dash"
-				:label-text="g.label"
-				label-position="top-left"
-				:label-color="g.color"
-			/>
-			<VisAxis type="x" :tick-format="xTick" :tick-values="xTickValues" :grid-line="false" :tick-text-hide-overlapping="true" />
-			<VisAxis type="y" :tick-format="yTick" :num-ticks="4" :grid-line="true" />
-			<VisCrosshair
-				:x="x"
-				:y="crosshairY"
-				:color="crosshairColor"
-				:template="template"
-				:snapToData="true"
-				:hideWhenFarFromPointer="false"
-			/>
-			<VisTooltip :horizontal-shift="14" :vertical-shift="14" />
-		</VisXYContainer>
+		<div ref="box" class="vc-box" :style="{ height: chartHeight + 'px' }">
+			<svg ref="svgRef" class="vc-svg" role="img" :aria-label="ariaLabel" />
+			<div ref="tipRef" class="vc-tip-box" hidden aria-hidden="true" />
+		</div>
 	</div>
 </template>
 

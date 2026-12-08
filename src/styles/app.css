@@ -475,3 +475,7 @@ a { color: var(--primary-color); text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+/* The Animations switch in Profile, for anyone who wants them off on this device only. */
+html[data-motion='off'] *, html[data-motion='off'] *::before, html[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important; transition-duration: 0.01ms !important;
+}

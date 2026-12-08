@@ -6,10 +6,12 @@ import './components/charts/charts.css'
 import App from './App.vue'
 import router from './router'
 import { hydrateTheme } from './theme'
+import { hydrateMotion } from './components/charts/motion'
 
 // Before the app mounts: the chosen theme has to be on the document for the
 // first paint, or every load flashes the other ground and corrects itself.
 hydrateTheme()
+hydrateMotion()
 
 const app = createApp(App)
 

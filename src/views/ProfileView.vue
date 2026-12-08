@@ -150,6 +150,21 @@
 							</button>
 						</div>
 					</div>
+					<div class="account-row">
+						<div class="account-info">
+							<span class="account-label">Animations</span>
+							<span class="appearance-note">
+								Charts draw themselves in and numbers count up. Saved on this device; always off when
+								your system asks for reduced motion.
+							</span>
+						</div>
+						<div class="theme-choice" role="radiogroup" aria-label="Animations">
+							<button v-for="on in [true, false]" :key="String(on)" class="theme-opt" :class="{ on: animationsOn === on }"
+								role="radio" :aria-checked="animationsOn === on" @click="setAnimations(on)">
+								<span>{{ on ? 'On' : 'Off' }}</span>
+							</button>
+						</div>
+					</div>
 				</n-card>
 				</div>
 			</div>
@@ -170,6 +185,7 @@ import {
 import AccountCard from '@/components/AccountCard.vue'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
 import { setTheme, theme, type ThemeName } from '@/theme'
+import { animationsOn, setAnimations } from '@/components/charts/motion'
 
 const THEME_OPTIONS: { value: ThemeName; label: string; icon: any }[] = [
 	{ value: 'light', label: 'Light', icon: SunnyOutline },
@@ -328,6 +344,7 @@ onMounted(async () => {
 }
 
 .account-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.account-row + .account-row { margin-top: 16px; }
 .account-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .account-label { font-size: 0.7rem;  color: var(--text-muted); }
 .card-hint { font-size: 0.86rem; color: var(--text-muted); margin: 0 0 14px; line-height: 1.5; }
