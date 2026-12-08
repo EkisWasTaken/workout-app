@@ -973,6 +973,8 @@ async function onImportConfirm(data: any[], opts: { asTemplates?: boolean; mode?
     let added = 0, updated = 0, skipped = 0;
     for (const row of data) {
       if (!row.name || !row.date) { skipped++; continue; }
+      // A rest day is an empty day; an entry for it would read as a session.
+      if (/^rest( day)?$/i.test(String(row.type ?? '').trim())) { skipped++; continue; }
       const name = String(row.name).trim();
       const date = String(row.date).trim();
 
