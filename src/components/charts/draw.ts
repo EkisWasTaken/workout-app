@@ -72,7 +72,7 @@ function finishDraw(node: SVGPathElement) {
  * still waiting to draw in its own dash: D3 sends no 'interrupt' for a
  * transition cancelled during its delay, and the line would stay invisible.
  */
-function finishDraws(svg: SVGSVGElement) {
+function finishDraws(svg: Element) {
 	const all = select(svg).selectAll('*')
 	all.interrupt()
 	all.interrupt('draw')
@@ -133,7 +133,7 @@ export function useChartTip(box: Ref<HTMLElement | undefined>, tip: Ref<HTMLElem
 	const hide = () => {
 		clearTimeout(timer)
 		if (tip.value) tip.value.hidden = true
-		if (box.value) select(box.value).select('.vc-cross').style('display', 'none')
+		if (box.value) select(box.value).selectAll('.vc-cross').style('display', 'none')
 	}
 	const leave = (ev: PointerEvent) => {
 		clearTimeout(timer)
@@ -162,7 +162,7 @@ export function useChartTip(box: Ref<HTMLElement | undefined>, tip: Ref<HTMLElem
  * the chart is in view, straight to the end state on a resize, and animated
  * when the data changes (each only once the chart has been shown).
  */
-export function useRedraw(svg: Ref<SVGSVGElement | undefined>, shown: Ref<boolean>, size: WatchSource[], data: WatchSource[], draw: (mode: DrawMode) => void) {
+export function useRedraw(svg: Ref<Element | undefined>, shown: Ref<boolean>, size: WatchSource[], data: WatchSource[], draw: (mode: DrawMode) => void) {
 	const run = (mode: DrawMode) => {
 		if (!svg.value || !shown.value) return
 		if (mode !== 'update') finishDraws(svg.value)
@@ -170,6 +170,7 @@ export function useRedraw(svg: Ref<SVGSVGElement | undefined>, shown: Ref<boolea
 	}
 	watch(shown, v => v && run(motionOK.value ? 'enter' : 'instant'))
 	watch(size, () => run('instant'))
-	watch(data, () => run(motionOK.value ? 'update' : 'instant'))
+	// After the DOM update: a data change can add elements to draw into (a new strip).
+	watch(data, () => run(motionOK.value ? 'update' : 'instant'), { flush: 'post' })
 	onBeforeUnmount(() => { if (svg.value) finishDraws(svg.value) })
 }

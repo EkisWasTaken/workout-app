@@ -69,7 +69,7 @@ html[data-theme] {
 .vc-svg { display: block; overflow: visible; }
 .vc-axis text { fill: var(--text-muted); font-size: 11.5px; font-family: var(--font-family); }
 .vc-axis .domain { display: none; }
-.vc-y .tick line { stroke: var(--border-subtle); }
+.vc-y .tick line, .vc-gx .tick line { stroke: var(--border-subtle); }
 .vc-lines path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .vc-end circle { stroke: var(--surface-color); stroke-width: 2.5px; }
 .vc-start line, .vc-goals line { stroke-width: 1.5px; stroke-dasharray: 5 4; }
