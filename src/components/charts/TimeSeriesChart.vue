@@ -12,7 +12,7 @@
  * The first time the chart scrolls into view, lines draw themselves in and the
  * dots follow (unless motion is off).
  */
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { pointer, select } from 'd3-selection'
 import { scaleLinear, type ScaleLinear } from 'd3-scale'
@@ -22,8 +22,8 @@ import { bisector } from 'd3-array'
 import { easeBackOut } from 'd3-ease'
 import { format } from 'date-fns'
 import { chartTooltip, paddedDomain, progressVerdict, timeTickFormat, timeTickValues, windowProgress, type Direction, type TipRow } from './charts'
-import { DRAW_MS, drawLineIn, layer, move, placeTip, setPath, textWidth, type DrawMode, type Sel } from './draw'
-import { motionOK, useChartWidth, useInView } from './motion'
+import { DRAW_MS, drawLineIn, frame, hitArea, layer, move, setPath, useChartTip, useRedraw, type DrawMode, type Sel } from './draw'
+import { useChartWidth, useInView } from './motion'
 
 export interface SeriesPoint {
 	x: number
@@ -259,24 +259,21 @@ const ariaLabel = computed(() => {
 
 // ─── drawing ──────────────────────────────────────────────────────────────────
 
-const M = { top: 8, right: 10, bottom: 26 }
 const box = ref<HTMLDivElement>()
 const svgRef = ref<SVGSVGElement>()
 const tipRef = ref<HTMLDivElement>()
 const width = useChartWidth(box)
 const shown = useInView(box)
 const clipId = `vc-clip-${useId().replace(/[^\w-]/g, '')}`
+const tip = useChartTip(box, tipRef)
 
 /** The scales of the last draw, for the pointer handlers. */
 let scales: { x: ScaleLinear<number, number>; y: ScaleLinear<number, number>; plot: SVGGElement } | null = null
 
 function draw(mode: DrawMode) {
 	const xd = xDomain.value, yd = yDomain.value
-	if (!svgRef.value || !shown.value) return
-	const svg: Sel = select(svgRef.value)
+	const svg: Sel = select(svgRef.value!)
 	const W = width.value, H = chartHeight.value
-	if (mode !== 'update') svg.selectAll('*').interrupt()
-	svg.attr('width', W).attr('height', H)
 	if (!W || !xd || !yd) { svg.selectAll('*').remove(); scales = null; return }
 	const enter = mode === 'enter'
 	/** Fades a layer in on entry; otherwise just sets where it ends up. */
@@ -285,8 +282,7 @@ function draw(mode: DrawMode) {
 		: sel.style('opacity', opacity)
 
 	const yTicks = scaleLinear().domain(yd).ticks(4)
-	const left = Math.ceil(textWidth(svg, yTicks.map(props.yFormat))) + 10
-	const iw = Math.max(10, W - left - M.right), ih = Math.max(10, H - M.top - M.bottom)
+	const { root, iw, ih } = frame(svg, W, H, yTicks.map(props.yFormat))
 	const x = scaleLinear().domain(xd).range([0, iw])
 	const y = scaleLinear().domain(yd).range(props.reverseY ? [0, ih] : [ih, 0])
 
@@ -296,7 +292,6 @@ function draw(mode: DrawMode) {
 		.selectAll('rect').data([0]).join('rect')
 	clip.attr('x', -4).attr('y', -8).attr('width', iw + 8).attr('height', ih + 16)
 
-	const root = layer(svg, 'vc-root').attr('transform', `translate(${left},${M.top})`)
 	move(layer(root, 'vc-y vc-axis'), mode)
 		.call(axisLeft(y).tickValues(yTicks).tickFormat(v => props.yFormat(+v)).tickSize(-iw).tickPadding(8))
 	move(layer(root, 'vc-x vc-axis').attr('transform', `translate(0,${ih})`), mode)
@@ -414,29 +409,14 @@ function draw(mode: DrawMode) {
 	move(goals, mode).attr('transform', g => `translate(0,${y(g.value)})`)
 	appear(goals, 1, DRAW_MS * 0.6)
 
-	// Crosshair and the invisible rectangle that catches the pointer.
-	const cross = layer(root, 'vc-cross').style('display', 'none')
-	cross.selectAll('line').data([0]).join('line').attr('y1', 0).attr('y2', ih)
-	layer(root, 'vc-hit').selectAll('rect').data([0]).join('rect')
-		.attr('width', iw).attr('height', ih)
-		.on('pointermove pointerdown', showTip)
-		.on('pointerleave', (ev: PointerEvent) => (ev.pointerType === 'touch' ? hideSoon() : hideTip()))
+	hitArea(root, iw, ih, showTip, tip.leave)
+		.selectAll('line').data([0]).join('line').attr('y1', 0).attr('y2', ih)
 	scales = { x, y, plot: root.node() as SVGGElement }
 }
 
-let hideTimer: ReturnType<typeof setTimeout> | undefined
-function hideTip() {
-	clearTimeout(hideTimer)
-	if (tipRef.value) tipRef.value.hidden = true
-	if (svgRef.value) select(svgRef.value).select('.vc-cross').style('display', 'none')
-}
-/** A finger lifting is a pointerleave too: keep the reading up long enough to read it. */
-const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hideTip, 2500) }
-
 function showTip(ev: PointerEvent) {
 	const sc = scales, candidates = tipRows.value
-	if (!sc || !candidates.length || !box.value || !tipRef.value) return
-	clearTimeout(hideTimer)
+	if (!sc || !candidates.length) return
 	const [mx] = pointer(ev, sc.plot)
 	const row = candidates[bisector<Row, number>(r => r.x).center(candidates, sc.x.invert(mx))]
 	const px = sc.x(row.x)
@@ -445,21 +425,12 @@ function showTip(ev: PointerEvent) {
 	cross.selectAll<SVGCircleElement, ChartSeries>('circle')
 		.data(loud.value.filter(s => typeof row[s.key] === 'number'), s => s.key).join('circle')
 		.attr('r', 4).attr('cx', px).attr('cy', s => sc.y(row[s.key] as number)).style('fill', s => s.color)
-	const [bx, by] = pointer(ev, box.value)
-	placeTip(tipRef.value, box.value, bx, by, template(row))
+	tip.show(ev, template(row))
 }
 
-const animate = () => (motionOK.value ? 'update' : 'instant')
-watch(shown, v => v && draw(motionOK.value ? 'enter' : 'instant'))
-watch([width, chartHeight], () => draw('instant'))
-watch([() => props.series, () => props.goals, () => props.bands, () => props.reverseY, rangeDays], () => {
-	hideTip()
-	draw(animate())
-})
-onBeforeUnmount(() => {
-	clearTimeout(hideTimer)
-	if (svgRef.value) select(svgRef.value).selectAll('*').interrupt()
-})
+useRedraw(svgRef, shown, [width, chartHeight],
+	[() => props.series, () => props.goals, () => props.bands, () => props.reverseY, rangeDays],
+	mode => { tip.hide(); draw(mode) })
 </script>
 
 <template>

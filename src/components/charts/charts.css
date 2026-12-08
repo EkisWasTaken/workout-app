@@ -62,12 +62,6 @@ html[data-theme] {
 	--vis-dark-stacked-bar-stroke-color: transparent;
 }
 
-/* Unovis charts still on the old library rise from the floor once, in CSS. */
-.vc-rise { animation: vc-rise 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
-@keyframes vc-rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
-@media (prefers-reduced-motion: reduce) { .vc-rise { animation: none; } }
-html[data-motion='off'] .vc-rise { animation: none; }
-
 /* ─── D3 charts ──────────────────────────────────────────────────────────────
    Drawn into an <svg> sized by the component; colours come from the theme
    tokens through `style`, so dark and light follow without a redraw. */

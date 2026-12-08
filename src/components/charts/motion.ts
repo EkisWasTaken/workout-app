@@ -42,10 +42,15 @@ export function useInView(target: Ref<Element | null | undefined>, delay = 250) 
 			inView.value = true
 			return
 		}
+		// Content loading above can push the chart off screen during the beat,
+		// so it only counts if the chart is still on screen when the beat ends.
 		io = new IntersectionObserver(entries => {
-			if (!entries.some(e => e.isIntersecting)) return
-			io?.disconnect()
-			timer = setTimeout(() => (inView.value = true), delay)
+			clearTimeout(timer)
+			if (!entries[entries.length - 1].isIntersecting) return
+			timer = setTimeout(() => {
+				inView.value = true
+				io?.disconnect()
+			}, delay)
 		}, { threshold: 0.3 })
 		io.observe(target.value)
 	})
