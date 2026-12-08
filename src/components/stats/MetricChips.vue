@@ -5,6 +5,7 @@
  * its chart instead of six paragraphs.
  */
 import TrendSpark from './TrendSpark.vue'
+import CountUp from './CountUp.vue'
 import type { Metric } from '@/utils/progress'
 
 export interface ChipExtra { key: string; label: string; value: string; good?: boolean | null; note?: string }
@@ -21,7 +22,7 @@ const delta = (m: Metric) => {
 	<ul class="chips">
 		<li v-for="m in metrics" :key="m.key" class="chip" :class="m.direction" :title="m.note">
 			<span class="c-label">{{ m.label }}</span>
-			<span class="c-value">{{ m.display }}<small v-if="m.value !== null"> {{ m.unit }}</small></span>
+			<span class="c-value"><CountUp :value="m.display" /><small v-if="m.value !== null"> {{ m.unit }}</small></span>
 			<span v-if="delta(m)" class="c-delta">{{ delta(m) }}</span>
 			<span v-else-if="m.direction === 'holding'" class="c-delta">steady</span>
 			<TrendSpark v-if="m.value !== null && m.trend.length > 1" class="c-spark" :values="m.trend" :labels="m.trendDisplay"
@@ -29,7 +30,7 @@ const delta = (m: Metric) => {
 		</li>
 		<li v-for="x in extra ?? []" :key="x.key" class="chip" :class="x.good === true ? 'improving' : x.good === false ? 'declining' : ''" :title="x.note">
 			<span class="c-label">{{ x.label }}</span>
-			<span class="c-value">{{ x.value }}</span>
+			<span class="c-value"><CountUp :value="x.value" /></span>
 			<span v-if="x.note" class="c-note">{{ x.note }}</span>
 		</li>
 	</ul>

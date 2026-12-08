@@ -17,6 +17,7 @@
  */
 import { computed } from 'vue'
 import TrendSpark from './TrendSpark.vue'
+import CountUp from './CountUp.vue'
 import LongTrendLine from './LongTrendLine.vue'
 import { COMPARE_OFFSET, type Metric } from '@/utils/progress'
 
@@ -58,7 +59,7 @@ const compareIndex = computed(() => {
 
 		<div class="mc-value-row">
 			<span class="mc-value mono">
-				{{ metric.display }}<span v-if="metric.value !== null" class="mc-unit"> {{ metric.unit }}</span>
+				<CountUp :value="metric.display" /><span v-if="metric.value !== null" class="mc-unit"> {{ metric.unit }}</span>
 			</span>
 			<span v-if="metric.value !== null && metric.previousDisplay !== null" class="mc-prev">
 				was <span class="mono">{{ metric.previousDisplay }}</span>

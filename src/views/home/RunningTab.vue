@@ -20,6 +20,7 @@ import { NIcon } from 'naive-ui'
 import { parseISO } from 'date-fns'
 import MetricChips, { type ChipExtra } from '@/components/stats/MetricChips.vue'
 import EffortLadder from '@/components/stats/EffortLadder.vue'
+import CountUp from '@/components/stats/CountUp.vue'
 import GoalClimb from '@/components/home/GoalClimb.vue'
 import { effortLadder, pickMainGoal } from '@/utils/home'
 import { targets } from '@/settings'
@@ -188,7 +189,7 @@ const fmtPaceTick = (v: number) => fmtTime(Math.round(v))
 					<div class="stat-head">
 						<h3>Pace at {{ refBpm }} bpm</h3>
 						<span v-if="vo2Current" class="stat-badge" title="Estimated from the same pace and heart-rate model: read it as a trend, not a lab result">
-							<span class="b-lbl">VO₂max est.</span><span class="mono">{{ vo2Current }}</span><span class="b-lbl">{{ vo2Band(vo2Current) }}</span>
+							<span class="b-lbl">VO₂max est.</span><span class="mono"><CountUp :value="vo2Current" /></span><span class="b-lbl">{{ vo2Band(vo2Current) }}</span>
 						</span>
 					</div>
 					<TimeSeriesChart

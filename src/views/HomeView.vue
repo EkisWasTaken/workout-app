@@ -39,6 +39,7 @@ import { weeklySets } from '@/utils/gym'
 import { useGymTemplates } from '@/gymTemplates'
 import SectionHead from '@/components/stats/SectionHead.vue'
 import Skeleton from '@/components/Skeleton.vue'
+import CountUp from '@/components/stats/CountUp.vue'
 import { db } from '@/db'
 import { auth } from '@/auth'
 import { refreshFitness, currentVdot } from '@/fitness'
@@ -976,7 +977,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 					</div>
 				</div>
 				<div class="hero-count">
-					<span class="hero-days mono">{{ nextRaceDays }}</span>
+					<span class="hero-days mono"><CountUp :value="nextRaceDays ?? ''" /></span>
 					<span class="hero-days-lbl">days to go</span>
 					<span class="hero-weeks">{{ Math.ceil((nextRaceDays || 0) / 7) }} weeks</span>
 				</div>

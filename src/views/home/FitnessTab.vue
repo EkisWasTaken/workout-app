@@ -12,6 +12,7 @@ import { computed } from 'vue'
 import { parseISO } from 'date-fns'
 import { TrendingUpOutline } from '@vicons/ionicons5'
 import EmptyState from '@/components/stats/EmptyState.vue'
+import CountUp from '@/components/stats/CountUp.vue'
 import SectionHead from '@/components/stats/SectionHead.vue'
 import HowItWorks from '@/components/stats/HowItWorks.vue'
 import TimeSeriesChart, { type Band, type ChartSeries } from '@/components/charts/TimeSeriesChart.vue'
@@ -80,15 +81,15 @@ const sourceNote = computed(() => {
 				<p class="status-advice">{{ STATUS[load.formLabel].advice }}</p>
 				<ul class="status-facts">
 					<li>
-						<span class="sf-val">{{ weekShare }}%</span>
+						<span class="sf-val"><CountUp :value="`${weekShare}%`" /></span>
 						<span class="sf-lbl">of your usual training in the last 7 days</span>
 					</li>
 					<li v-if="fitnessChange !== null">
-						<span class="sf-val" :class="{ up: fitnessChange > 0 }">{{ fitnessChange > 0 ? '+' : '' }}{{ fitnessChange }}%</span>
+						<span class="sf-val" :class="{ up: fitnessChange > 0 }"><CountUp :value="`${fitnessChange > 0 ? '+' : ''}${fitnessChange}%`" /></span>
 						<span class="sf-lbl">fitness over the last 3 months</span>
 					</li>
 					<li>
-						<span class="sf-val">{{ load.sessions }}</span>
+						<span class="sf-val"><CountUp :value="load.sessions" /></span>
 						<span class="sf-lbl">sessions counted, every sport</span>
 					</li>
 				</ul>

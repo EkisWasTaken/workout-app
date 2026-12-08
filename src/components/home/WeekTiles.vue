@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CountUp from '@/components/stats/CountUp.vue'
 /** The week at a glance: each tile is a number and how far along it is, and opens its tab. */
 export interface WeekTile {
 	key: string
@@ -17,7 +18,7 @@ defineProps<{ tiles: WeekTile[] }>()
 	<div class="wt">
 		<router-link v-for="t in tiles" :key="t.key" :to="{ query: { tab: t.tab } }" class="wt-tile" :style="{ '--c': t.color }">
 			<span class="wt-label">{{ t.label }}</span>
-			<span class="wt-value">{{ t.value }}</span>
+			<span class="wt-value"><CountUp :value="t.value" /></span>
 			<span v-if="t.pct !== null" class="wt-track" role="progressbar" :aria-label="t.label" :aria-valuenow="Math.round(t.pct)"
 				aria-valuemin="0" aria-valuemax="100"><span class="wt-fill" :style="{ width: Math.min(100, t.pct) + '%' }" /></span>
 			<span class="wt-note">{{ t.note }}</span>
