@@ -13,7 +13,7 @@ import { reactive, computed } from 'vue'
 import { db, schema, MISSING_GOALS_TABLES, MISSING_GOALS_COLUMNS } from './db'
 import { signupName } from './auth'
 import { DISTANCES, DISTANCE_LABELS, vdotFromRace, vdotForCourse, FLAT, type DistanceKey } from './utils/vdot'
-import { ACTIVITY_FACTORS, type ActivityLevel, type Sex } from './utils/energy'
+import { ACTIVITY_FACTORS, BODY_GOALS, type ActivityLevel, type BodyGoal, type Sex } from './utils/energy'
 import { PULSE_ZONES, zoneAbsBpm } from './utils/analysis'
 import type { Profile, RaceGoal, Target } from './types'
 
@@ -31,11 +31,16 @@ export interface Settings {
 	heightCm: number | null
 	sex: Sex | null
 	activityLevel: ActivityLevel | null
+	/**
+	 * The look you want on race day; sets the cut's pace, protein and end.
+	 * shortcut: kept in this browser only, not in the profile table; add a column when it needs to follow you across devices.
+	 */
+	bodyGoal: BodyGoal | null
 }
 
 const DEFAULTS: Settings = {
 	userName: '', goalWeight: null, restingHR: 60, maxHR: null, vdotOverride: null,
-	birthYear: null, heightCm: null, sex: null, activityLevel: null,
+	birthYear: null, heightCm: null, sex: null, activityLevel: null, bodyGoal: null,
 }
 
 /** localStorage keys, unchanged from the pre-database version. */
@@ -43,12 +48,14 @@ const LS = {
 	userName: 'userName', goalWeight: 'goalWeight', restingHR: 'restingHR',
 	maxHR: 'maxHR', vdotOverride: 'vdotOverride',
 	birthYear: 'birthYear', heightCm: 'heightCm', sex: 'sex', activityLevel: 'activityLevel',
+	bodyGoal: 'bodyGoal',
 } as const
 
 /** Only the values the equations understand survive a round trip through the cache. */
 const asSex = (v: string | null): Sex | null => (v === 'male' || v === 'female' ? v : null)
 const asActivity = (v: string | null): ActivityLevel | null =>
 	v && v in ACTIVITY_FACTORS ? (v as ActivityLevel) : null
+const asBodyGoal = (v: string | null): BodyGoal | null => (v && v in BODY_GOALS ? (v as BodyGoal) : null)
 
 function readCache(): Settings {
 	const num = (k: string) => {
@@ -67,6 +74,7 @@ function readCache(): Settings {
 		heightCm: num(LS.heightCm),
 		sex: asSex(localStorage.getItem(LS.sex)),
 		activityLevel: asActivity(localStorage.getItem(LS.activityLevel)),
+		bodyGoal: asBodyGoal(localStorage.getItem(LS.bodyGoal)),
 	}
 }
 
@@ -84,6 +92,7 @@ function writeCache(s: Settings) {
 	put(LS.heightCm, s.heightCm)
 	putStr(LS.sex, s.sex)
 	putStr(LS.activityLevel, s.activityLevel)
+	putStr(LS.bodyGoal, s.bodyGoal)
 }
 
 export const settings = reactive<Settings>(readCache())

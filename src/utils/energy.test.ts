@@ -3,7 +3,7 @@ import { addDays, format, parseISO } from 'date-fns'
 import {
 	bmr, baselineBurn, intakeFloor, sessionKcal, macrosFor, bmi,
 	buildEnergyPlan, energyProblems, planWeeks, maxRateKgPerWeek, weeksAtMaxRate,
-	energySport, KCAL_PER_KG, MAX_DEFICIT_FRACTION, PROTEIN_G_PER_KG,
+	energySport, KCAL_PER_KG, MAX_DEFICIT_FRACTION, PROTEIN_G_PER_KG, BODY_GOALS, cutEndDate,
 	type EnergyPlanInput, type EnergySession,
 } from './energy'
 
@@ -382,5 +382,36 @@ describe('bmi', () => {
 
 	it('is zero rather than infinite without a height', () => {
 		expect(bmi(80, 0)).toBe(0)
+	})
+})
+
+describe('body goals', () => {
+	it('end the cut earlier the leaner the goal', () => {
+		expect(cutEndDate('2027-05-22', 'runner', '2026-12-08')).toBe('2027-05-08')
+		expect(cutEndDate('2027-05-22', 'lean', '2026-12-08')).toBe('2027-05-01')
+		expect(cutEndDate('2027-05-22', 'ripped', '2026-12-08')).toBe('2027-04-24')
+	})
+
+	it('never end the cut sooner than a week out, or after the race', () => {
+		expect(cutEndDate('2027-01-10', 'ripped', '2027-01-01')).toBe('2027-01-08')
+		expect(cutEndDate('2027-01-04', 'ripped', '2027-01-01')).toBe('2027-01-04')
+	})
+
+	it('set the protein and the loss-rate cap', () => {
+		const ripped = buildEnergyPlan(input({ bodyGoal: 'ripped' }))!
+		const runner = buildEnergyPlan(input({ bodyGoal: 'runner' }))!
+		expect(ripped.weeks[0].days[0].macros.proteinG).toBe(Math.round(82 * BODY_GOALS.ripped.proteinGPerKg))
+		expect(runner.weeks[0].days[0].macros.proteinG).toBe(Math.round(82 * BODY_GOALS.runner.proteinGPerKg))
+		// 6 kg in 12 weeks wants 0.5 kg/week; the runner's 0.5 % cap (0.41 kg) holds it back.
+		expect(runner.weeks[0].capped).toBe(true)
+		expect(ripped.weeks[0].capped).toBe(false)
+		expect(runner.projectedWeightKg).toBeGreaterThan(ripped.projectedWeightKg)
+	})
+
+	it('hold weight after the cut ends', () => {
+		const plan = buildEnergyPlan(input({ bodyGoal: 'lean', targetDate: '2026-08-30' }))!
+		const after = plan.weeks.filter(w => w.startDate > '2026-08-30')
+		expect(after.length).toBeGreaterThan(0)
+		for (const w of after) expect(Math.abs(w.changeKg)).toBeLessThan(0.05)
 	})
 })

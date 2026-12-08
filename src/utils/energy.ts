@@ -223,6 +223,53 @@ export type EnergyMode = 'lose' | 'gain' | 'maintain'
  */
 export const PROTEIN_G_PER_KG: Record<EnergyMode, number> = { lose: 2.0, gain: 1.8, maintain: 1.7 }
 
+// ─── body goals ───────────────────────────────────────────────────────────────
+
+export type BodyGoal = 'runner' | 'lean' | 'ripped'
+
+/**
+ * What you want to look like on the start line, as the three things that
+ * actually differ between them: how fast the cut runs, how much protein guards
+ * the muscle while it does, and how long before the race it stops. A deep cut
+ * costs speed, so the leaner the goal the earlier it ends; the weeks after are
+ * eaten at maintenance so the legs arrive recovered and the glycogen full.
+ */
+export const BODY_GOALS: Record<BodyGoal, {
+	label: string
+	blurb: string
+	/** Fastest loss, as a fraction of body weight a week. */
+	lossFraction: number
+	proteinGPerKg: number
+	/** The cut ends this many days before race day. */
+	cutEndsDaysBefore: number
+}> = {
+	runner: {
+		label: 'Race-lean runner',
+		blurb: 'Light and fully fuelled. A slow cut that never costs a session, muscle kept, carbs stay high.',
+		lossFraction: 0.005, proteinGPerKg: 1.8, cutEndsDaysBefore: 14,
+	},
+	lean: {
+		label: 'Lean and strong',
+		blurb: 'Visible muscle and still fast. A steady cut with high protein to hold on to what the gym built.',
+		lossFraction: 0.0075, proteinGPerKg: 2.2, cutEndsDaysBefore: 21,
+	},
+	ripped: {
+		label: 'Ripped',
+		blurb: 'As lean as you can get with the muscle kept. The fastest safe cut and the most protein. Ends four weeks out so the legs recover before the race.',
+		lossFraction: 0.01, proteinGPerKg: 2.4, cutEndsDaysBefore: 28,
+	},
+}
+
+/**
+ * The day a body goal's cut has to be finished by, for a race on `raceDate`.
+ * Never sooner than a week from today, so a race close at hand still gets a plan.
+ */
+export function cutEndDate(raceDate: string, goal: BodyGoal, today: string): string {
+	const end = format(addDays(parseISO(raceDate), -BODY_GOALS[goal].cutEndsDaysBefore), 'yyyy-MM-dd')
+	const soonest = format(addDays(parseISO(today), 7), 'yyyy-MM-dd')
+	return end < soonest ? (raceDate < soonest ? raceDate : soonest) : end
+}
+
 /** Share of a typical day's energy that comes from fat. */
 export const FAT_FRACTION = 0.27
 /** …but never below this, which is roughly where hormones start to complain. */
@@ -248,8 +295,8 @@ export interface Macros {
  *
  * `baseKcal` is the week's average target, so `fatG` doesn't wobble day to day.
  */
-export function macrosFor(targetKcal: number, baseKcal: number, weightKg: number, mode: EnergyMode): Macros {
-	const proteinG = Math.round(PROTEIN_G_PER_KG[mode] * weightKg)
+export function macrosFor(targetKcal: number, baseKcal: number, weightKg: number, mode: EnergyMode, goal?: BodyGoal | null): Macros {
+	const proteinG = Math.round((goal ? BODY_GOALS[goal].proteinGPerKg : PROTEIN_G_PER_KG[mode]) * weightKg)
 	const fatG = Math.round(Math.max(MIN_FAT_G_PER_KG * weightKg, (baseKcal * FAT_FRACTION) / 9))
 	const carbsG = Math.max(0, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4))
 	return { proteinG, carbsG, fatG }
@@ -346,6 +393,8 @@ export interface EnergyPlanInput {
 	 * on its own might be earlier.
 	 */
 	targetDate?: string | null
+	/** Sets the loss rate and protein. Without one, the plain rails apply. */
+	bodyGoal?: BodyGoal | null
 }
 
 export interface EnergyProblem {
@@ -382,9 +431,9 @@ export function planWeeks(startDate: string, endDate: string): number {
 }
 
 /** The fastest weekly change the rails allow at this weight, kg, always positive. */
-export function maxRateKgPerWeek(weightKg: number, mode: EnergyMode): number {
+export function maxRateKgPerWeek(weightKg: number, mode: EnergyMode, goal?: BodyGoal | null): number {
 	if (mode === 'gain') return Math.min(MAX_GAIN_KG_WEEK, weightKg * MAX_GAIN_FRACTION)
-	return Math.min(MAX_LOSS_KG_WEEK, weightKg * MAX_LOSS_FRACTION)
+	return Math.min(MAX_LOSS_KG_WEEK, weightKg * (goal ? BODY_GOALS[goal].lossFraction : MAX_LOSS_FRACTION))
 }
 
 /**
@@ -393,14 +442,14 @@ export function maxRateKgPerWeek(weightKg: number, mode: EnergyMode): number {
  * Stepped rather than divided, because the safe rate is a percentage of body
  * weight and so falls as you lose: 1% of 90 kg is 0.9 kg, 1% of 75 kg is 0.75.
  */
-export function weeksAtMaxRate(fromKg: number, toKg: number): number {
+export function weeksAtMaxRate(fromKg: number, toKg: number, goal?: BodyGoal | null): number {
 	const mode: EnergyMode = toKg < fromKg ? 'lose' : 'gain'
 	const dir = mode === 'lose' ? -1 : 1
 	let w = fromKg
 	let weeks = 0
 	// 520 weeks is ten years; past that the answer is "not like this".
 	while (weeks < 520 && (mode === 'lose' ? w > toKg : w < toKg)) {
-		const step = maxRateKgPerWeek(w, mode)
+		const step = maxRateKgPerWeek(w, mode, goal)
 		w += dir * Math.min(step, Math.abs(toKg - w))
 		weeks++
 	}
@@ -479,7 +528,7 @@ export function buildEnergyPlan(input: EnergyPlanInput): EnergyPlan | null {
 		const wanted = weeksLeft > 0 && Math.abs(remaining) >= 0.05 ? remaining / weeksLeft : 0
 
 		// …and how fast we're allowed to.
-		const cap = maxRateKgPerWeek(startWeight, wanted < 0 ? 'lose' : 'gain')
+		const cap = maxRateKgPerWeek(startWeight, wanted < 0 ? 'lose' : 'gain', input.bodyGoal)
 		const rate = Math.sign(wanted) * Math.min(Math.abs(wanted), cap)
 		const rateCapped = Math.abs(wanted) - Math.abs(rate) > 0.005
 
@@ -514,7 +563,7 @@ export function buildEnergyPlan(input: EnergyPlanInput): EnergyPlan | null {
 			burnKcal: Math.round(d.burn),
 			intakeKcal: d.intake,
 			deficitKcal: Math.round(d.burn) - d.intake,
-			macros: macrosFor(d.intake, avgTarget, startWeight, mode),
+			macros: macrosFor(d.intake, avgTarget, startWeight, mode, input.bodyGoal),
 			sports: d.sports,
 		}))
 
@@ -553,7 +602,7 @@ export function buildEnergyPlan(input: EnergyPlanInput): EnergyPlan | null {
 	// Not reached inside the window: say when it *would* be, at the safe rate
 	// from where the plan leaves off. A date is more useful than "not yet".
 	if (!reachedInPlan && mode !== 'maintain') {
-		const extra = weeksAtMaxRate(projectedWeightKg, goalWeightKg)
+		const extra = weeksAtMaxRate(projectedWeightKg, goalWeightKg, input.bodyGoal)
 		if (extra > 0 && extra < 520) {
 			goalDate = format(addDays(firstMonday, (totalWeeks + extra) * 7 - 1), 'yyyy-MM-dd')
 		}

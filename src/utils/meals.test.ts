@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyEntries, diaryGap, kcalByDate, mealAsFood, mealTotals, portion, rescaleEntry } from './meals'
+import { copyEntries, diaryGap, kcalByDate, mealAsFood, mealTotals, portion, rescaleEntry, weekBalance } from './meals'
 import type { FoodItem, MealEntry } from '../types'
 
 const e = (kcal: number, p: number | null = null): Pick<MealEntry, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g'> =>
@@ -57,5 +57,21 @@ describe('diary helpers', () => {
 		expect(diaryGap(2600, { perDay: 2200, days: 3 })).toBeNull()
 		expect(diaryGap(2300, { perDay: 2200, days: 7 })).toBeNull()
 		expect(diaryGap(null, { perDay: 2200, days: 7 })).toBeNull()
+	})
+})
+
+describe('weekBalance', () => {
+	const days = [
+		{ date: '2026-12-06', kcal: 4000, target: 2500 }, // Sunday before: outside
+		{ date: '2026-12-07', kcal: 2300, target: 2600 },
+		{ date: '2026-12-08', kcal: null, target: 2800 }, // not logged: not graded
+		{ date: '2026-12-09', kcal: 2900, target: 3000 },
+		{ date: '2026-12-10', kcal: 1000, target: 2600 }, // today: still in progress
+	]
+	it('sums eaten minus target over logged days in range', () => {
+		expect(weekBalance(days, '2026-12-07', '2026-12-10')).toEqual({ days: 2, diff: -400, perDay: -200 })
+	})
+	it('is null with nothing graded', () => {
+		expect(weekBalance(days, '2026-12-08', '2026-12-09')).toBeNull()
 	})
 })

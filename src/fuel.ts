@@ -25,7 +25,7 @@ import { computed, type Ref } from 'vue'
 import { addDays, addWeeks, format, parseISO, startOfWeek } from 'date-fns'
 import { settings, bodyStats } from './settings'
 import {
-	buildEnergyPlan, energySport,
+	buildEnergyPlan, cutEndDate, energySport,
 	type EnergyDay, type EnergyPlan, type EnergySession, type EnergyWeek,
 } from './utils/energy'
 import { fuelTrend, reviewFuelWeek, sessionsForTargets, WEIGH_IN_WINDOW_DAYS, type FuelWeekReview, type LoggedSession } from './utils/fuelReview'
@@ -132,7 +132,9 @@ export function useFuelPlan(src: FuelSources) {
 	 */
 	const goalDate = computed(() => {
 		const race = src.goalDate?.value
-		return race && race > todayISO.value ? race : defaultDeadline.value
+		if (!race || race <= todayISO.value) return defaultDeadline.value
+		// A body goal finishes its cut before the race; the weeks after are eaten at maintenance.
+		return settings.bodyGoal ? cutEndDate(race, settings.bodyGoal, todayISO.value) : race
 	})
 
 	/**
@@ -142,7 +144,7 @@ export function useFuelPlan(src: FuelSources) {
 	const horizonEnd = computed(() => {
 		const latest = src.workouts.value.reduce((max, w) => (w.date > max ? w.date : max), '')
 		const ceiling = format(addWeeks(monday.value, MAX_HORIZON_WEEKS), 'yyyy-MM-dd')
-		const end = [latest, defaultDeadline.value, goalDate.value].reduce((a, b) => (b > a ? b : a))
+		const end = [latest, defaultDeadline.value, goalDate.value, src.goalDate?.value ?? ''].reduce((a, b) => (b > a ? b : a))
 		return end > ceiling ? ceiling : end
 	})
 
@@ -180,6 +182,7 @@ export function useFuelPlan(src: FuelSources) {
 			startDate,
 			endDate,
 			targetDate: goalDate.value,
+			bodyGoal: settings.bodyGoal,
 			sessions,
 		}
 	}
@@ -267,12 +270,19 @@ export function useFuelPlan(src: FuelSources) {
 
 	const trend = computed(() => fuelTrend(recentWeeks.value))
 
+	/** The next race, when there is one ahead; body goals plan their cut back from it. */
+	const raceDate = computed(() => {
+		const race = src.goalDate?.value
+		return race && race > todayISO.value ? race : null
+	})
+
 	return {
 		blocked,
 		plan,
 		currentWeightKg,
 		goalWeightKg,
 		goalDate,
+		raceDate,
 		horizonEnd,
 		sessions: liveSessions,
 		dayFuel,

@@ -192,9 +192,7 @@
                     <span v-for="r in resultsFor(w)" :key="r.text" class="wv-result" :class="{ warn: r.warn }">{{ r.text }}</span>
                   </div>
                   <GymExerciseList v-if="getWorkoutType(w) === 'gym'" :workout="w" :history="workouts" />
-                  <ul v-if="stepsFor(w).length" class="wv-steps">
-                    <li v-for="(step, i) in stepsFor(w)" :key="i" :class="{ key: step.startsWith('Main set') }">{{ step }}</li>
-                  </ul>
+                  <SessionPlan :workout="w" :gym="getWorkoutType(w) === 'gym'" :pace="sessionPaceFor(w)?.value" compact />
                 </div>
               </div>
             </div>
@@ -479,11 +477,10 @@
 
             <GymExerciseList v-if="getWorkoutType(selectedWorkout) === 'gym'" class="rn-gym" :workout="selectedWorkout" :history="workouts" />
 
-            <div v-if="stepsFor(selectedWorkout).length" class="rn-plan">
+            <div v-if="selectedWorkout.notes" class="rn-plan">
               <span class="rn-plan-h">Session plan</span>
-              <ul class="rn-steps">
-                <li v-for="(step, i) in stepsFor(selectedWorkout)" :key="i">{{ step }}</li>
-              </ul>
+              <SessionPlan :workout="selectedWorkout" :gym="getWorkoutType(selectedWorkout) === 'gym'"
+                :pace="sessionPaceFor(selectedWorkout)?.value" />
             </div>
           </div>
 
@@ -713,7 +710,8 @@
         :sessions="fuelSessions"
         :source-label="fuelSource"
         :current-weight-kg="fuel.currentWeightKg.value"
-        :end-date="fuel.goalDate.value"
+        :end-date="fuel.raceDate.value ?? fuel.goalDate.value"
+        :race-date="fuel.raceDate.value"
       />
 
       <PhotoEditor
@@ -754,9 +752,10 @@ import {
 } from '@vicons/ionicons5';
 import { db, LOG_SAVED_AS_NOTES } from '@/db';
 import GymExerciseList from '@/components/gym/GymExerciseList.vue';
+import SessionPlan from '@/components/SessionPlan.vue';
 import GymLogger from '@/components/gym/GymLogger.vue';
 import { useGymTemplates } from '@/gymTemplates';
-import { cleanLog, parseExercises, totalLoad, weeklySets, WEEKLY_SET_TARGETS, type Muscle } from '@/utils/gym';
+import { cleanLog, totalLoad, weeklySets, WEEKLY_SET_TARGETS, type Muscle } from '@/utils/gym';
 import { runCheck } from '@/utils/runHabits';
 import { isOwner } from '@/owner';
 
@@ -797,7 +796,7 @@ import { targetForDate, hydrateSettings, easyHrCap } from '@/settings';
 import { currentVdot, hydrateFitness, refreshFitness, setActivities, setWorkouts } from '@/fitness';
 import { sessionPace, type SessionPace } from '@/utils/paceAdvice';
 import { TARGET_ZONES, isFreeformTarget, zoneOptionFor } from '@/utils/targetZones';
-import { canonicalWorkoutType, noteSteps, type SportType } from '@/utils/workouts';
+import { canonicalWorkoutType, type SportType } from '@/utils/workouts';
 import { buildActivityIndex, effectiveDistanceKm, effectiveWorkoutType, recordedEnergy, recordedHills, toActivityId } from '@/utils/workoutSport';
 import { gradeAdjustedPace } from '@/utils/analysis';
 import { fmtPace } from '@/utils/vdot';
@@ -1918,12 +1917,6 @@ const weekMuscles = computed(() => {
   }).sort((a, b) => b.sets - a.sets);
 });
 
-/** A gym list is drawn as exercises, so only the prose around it stays as bullets. */
-const stepsFor = (w: Workout) => {
-  if (getWorkoutType(w) !== 'gym') return noteSteps(w);
-  const parsed = parseExercises(w.notes);
-  return noteSteps(parsed.exercises.length >= 3 ? { ...w, notes: parsed.notes } : w);
-};
 
 /** What a finished session came to, with the habits worth flagging. */
 const resultsFor = (w: Workout) => {
@@ -2166,7 +2159,7 @@ onMounted(loadAll);
 onActivated(loadAll);
 
 /**
- * `?open=import|plan|add` opens that dialog on arrival — the Home checklist
+ * `?open=import|plan|add|fuel` opens that dialog on arrival — the Home checklist
  * links straight to the action instead of to the top of this page. The query
  * is dropped once used, so a reload or Back doesn't reopen it.
  */
@@ -2176,6 +2169,7 @@ watch(() => route.query.open, open => {
   else if (open === 'plan') showBuildPlan.value = true;
   else if (open === 'add') openAddWorkoutModal(null);
   else if (open === 'weight') showLogWeightModal.value = true;
+  else if (open === 'fuel') openFuelPlan();
   else if (open === 'log') { pendingLogId.value = Number(route.query.id); openPendingLog(); }
   const { open: _drop, id: _id, ...rest } = route.query;
   router.replace({ query: rest });
@@ -2197,7 +2191,6 @@ watch(() => route.query.open, open => {
 .wv-results { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .wv-result { font-size: 0.74rem; color: var(--text-secondary); padding: 2px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--border-color); }
 .wv-result.warn { color: var(--warning-color); background: var(--warning-soft); box-shadow: none; font-weight: 600; }
-.wv-steps li.key { color: var(--text-color); font-weight: 600; }
 .rn-gym { margin: 0; padding: 0 16px 14px; }
 
 /* Week summary strip */
@@ -2457,9 +2450,6 @@ watch(() => route.query.open, open => {
 .wv-pill-pace.basis-goal { color: var(--primary-color); background: var(--primary-soft); }
 .wv-pill-pace.basis-planned { color: var(--text-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--border-color); font-family: inherit; }
 .wv-pill-pace { cursor: help; }
-.wv-steps { margin: 9px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
-.wv-steps li { position: relative; padding-left: 14px; font-size: 0.81rem; color: var(--text-secondary); line-height: 1.4; }
-.wv-steps li::before { content: ''; position: absolute; left: 2px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--tag-color); }
 @media (max-width: 480px) {
   .wv-day { gap: 12px; padding: 14px 12px; }
   .wv-date { width: 36px; }
@@ -2742,9 +2732,6 @@ textarea { min-height: 70px; resize: vertical; }
 .rn-stat-pace.basis-planned .rn-num { color: var(--text-secondary); font-size: 0.9rem; }
 .rn-plan { padding: 2px 16px 16px; }
 .rn-plan-h { font-size: 0.74rem;  color: var(--text-muted); font-weight: 600; }
-.rn-steps { margin: 9px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-.rn-steps li { position: relative; padding-left: 18px; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.45; }
-.rn-steps li::before { content: ''; position: absolute; left: 4px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--tag-color); }
 
 .modal-actions { margin-top: 22px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 600px) { .modal-actions { flex-direction: column-reverse; } .modal-actions .action-button { width: 100%; justify-content: center; } }

@@ -30,8 +30,8 @@ import { MISSING_GOALS_COLUMNS } from '@/db'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
 import { currentWeightKg as storedWeightKg } from '@/stats'
 import {
-	ACTIVITY_LEVELS, SPORT_LABELS, buildEnergyPlan, energyProblems,
-	type ActivityLevel, type EnergyPlanInput, type EnergySession, type Sex,
+	ACTIVITY_LEVELS, BODY_GOALS, SPORT_LABELS, buildEnergyPlan, cutEndDate, energyProblems,
+	type ActivityLevel, type BodyGoal, type EnergyPlanInput, type EnergySession, type Sex,
 } from '@/utils/energy'
 
 const props = withDefaults(defineProps<{
@@ -48,10 +48,13 @@ const props = withDefaults(defineProps<{
 	 * doesn't load it — and opening this there must not show an empty field.
 	 */
 	currentWeightKg?: number | null
+	/** The race a body goal's cut is planned back from. Without one, the goal sets only rate and protein. */
+	raceDate?: string | null
 }>(), {
 	sourceLabel: 'your schedule',
 	endDate: null,
 	currentWeightKg: null,
+	raceDate: null,
 })
 
 const emit = defineEmits<{ (e: 'update:show', v: boolean): void }>()
@@ -124,7 +127,38 @@ const statsChanged = computed(() =>
 	sex.value !== settings.sex ||
 	activityLevel.value !== settings.activityLevel)
 
-const input = computed<EnergyPlanInput | null>(() => {
+// ─── body goal ────────────────────────────────────────────────────────────────
+
+const GOAL_KEYS = Object.keys(BODY_GOALS) as BodyGoal[]
+const bodyGoal = computed(() => settings.bodyGoal)
+
+/** Where the cut stops for a goal: before the race, or at the end of the window with no race. */
+const cutEnd = (goal: BodyGoal | null) => (goal && props.raceDate ? cutEndDate(props.raceDate, goal, todayISO()) : null)
+
+async function pickGoal(goal: BodyGoal) {
+	const next = settings.bodyGoal === goal ? null : goal
+	// The goal lives in this browser; the profile write that rides along is best-effort.
+	await saveSettings({ bodyGoal: next }).catch(e => console.warn('[fuel] profile save failed', e))
+}
+
+/** The same plan under each goal, so picking one shows what it does to race day. */
+const goalOptions = computed(() => GOAL_KEYS.map(key => {
+	const base = baseInput.value
+	const p = base ? buildEnergyPlan({ ...base, bodyGoal: key, targetDate: cutEnd(key) }) : null
+	const end = cutEnd(key)
+	const atCut = end && p ? p.weeks.find(w => w.startDate <= end && end < format(addDays(parseISO(w.startDate), 7), 'yyyy-MM-dd')) : null
+	const by = end ?? throughDate.value
+	return {
+		key,
+		...BODY_GOALS[key],
+		weightKg: atCut?.endWeightKg ?? p?.projectedWeightKg ?? null,
+		cutEnd: end,
+		/** The day the goal weight is reached, when that's inside the cut. */
+		goalBy: p?.goalDate && p.goalDate <= by ? p.goalDate : null,
+	}
+}))
+
+const baseInput = computed<EnergyPlanInput | null>(() => {
 	if (!statsReady.value || !weightKg.value || !goalKg.value || !throughDate.value) return null
 	return {
 		startWeightKg: weightKg.value,
@@ -137,6 +171,12 @@ const input = computed<EnergyPlanInput | null>(() => {
 		endDate: throughDate.value,
 		sessions: props.sessions,
 	}
+})
+
+const input = computed<EnergyPlanInput | null>(() => baseInput.value && {
+	...baseInput.value,
+	bodyGoal: bodyGoal.value,
+	targetDate: cutEnd(bodyGoal.value),
 })
 
 const problems = computed(() => (input.value ? energyProblems(input.value) : []))
@@ -218,6 +258,33 @@ async function saveStats() {
 			Weight now is prefilled with your <strong>trend</strong> weight, not this morning's reading —
 			one weigh-in moves a kilo on hydration alone. Training energy is read from
 			{{ sourceLabel }}: {{ sessions.length }} session{{ sessions.length === 1 ? '' : 's' }} in range.
+		</p>
+
+		<!-- The look you want on race day. Each card shows what it does to the weight you arrive at. -->
+		<div class="fp-goals" role="radiogroup" aria-label="Body goal">
+			<button v-for="g in goalOptions" :key="g.key" type="button" role="radio" class="fp-goal"
+				:class="{ on: bodyGoal === g.key }" :aria-checked="bodyGoal === g.key" @click="pickGoal(g.key)">
+				<span class="fp-goal-name">{{ g.label }}</span>
+				<span class="fp-goal-blurb">{{ g.blurb }}</span>
+				<span class="fp-goal-facts">
+					<span><strong class="mono">{{ g.proteinGPerKg }}</strong> g protein/kg</span>
+					<span>up to <strong class="mono">{{ +(g.lossFraction * 100).toFixed(2) }}%</strong> a week</span>
+				</span>
+				<span v-if="g.goalBy" class="fp-goal-out">
+					<strong class="mono">{{ kg(goalKg!) }} kg</strong> by {{ format(parseISO(g.goalBy), 'd MMM') }},
+					then hold{{ g.cutEnd ? ' to race day' : '' }}
+				</span>
+				<span v-else-if="g.weightKg !== null" class="fp-goal-out">
+					<strong class="mono">{{ kg(g.weightKg) }} kg</strong>
+					<template v-if="g.cutEnd"> by {{ format(parseISO(g.cutEnd), 'd MMM') }}, short of {{ kg(goalKg!) }}</template>
+					<template v-else> at the end of the plan, short of {{ kg(goalKg!) }}</template>
+				</span>
+			</button>
+		</div>
+		<p class="fp-hint">
+			<template v-if="bodyGoal">Tap the chosen goal again to go back to the plain plan.</template>
+			<template v-else>Pick the look you want on race day. It sets how fast you cut, how much protein you eat, and when the cut stops.</template>
+			Your goal weight decides how lean you end up, so set it lower for Ripped than for Race-lean.
 		</p>
 
 		<!-- Body stats. Shown open when they're what's missing, tucked away once set. -->
@@ -383,6 +450,25 @@ async function saveStats() {
 }
 @media (max-width: 768px) { .date-input { font-size: 16px; min-height: 38px; } }
 .date-input:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+.fp-goals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
+@media (max-width: 640px) { .fp-goals { grid-template-columns: 1fr; } }
+.fp-goal {
+	display: flex; flex-direction: column; gap: 6px; text-align: left; cursor: pointer;
+	padding: 10px 12px; border-radius: var(--radius-sm); font: inherit;
+	background: var(--surface-2); border: 1px solid var(--border-color); color: var(--text-color);
+	transition: border-color 0.15s, background 0.15s;
+}
+.fp-goal:hover { border-color: color-mix(in srgb, var(--primary-color) 45%, var(--border-color)); }
+.fp-goal:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.fp-goal.on { border-color: var(--primary-color); background: var(--primary-soft); }
+.fp-goal-name { font-size: 0.86rem; font-weight: 700; }
+.fp-goal.on .fp-goal-name { color: var(--primary-color); }
+.fp-goal-blurb { font-size: 0.74rem; line-height: 1.45; color: var(--text-secondary); }
+.fp-goal-facts { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 0.72rem; color: var(--text-muted); }
+.fp-goal-facts strong { color: var(--text-color); font-weight: 600; }
+.fp-goal-out { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--border-subtle); font-size: 0.74rem; color: var(--text-muted); }
+.fp-goal-out strong { color: var(--text-color); font-size: 0.86rem; }
 
 .fp-stats {
 	border: 1px solid var(--border-color);

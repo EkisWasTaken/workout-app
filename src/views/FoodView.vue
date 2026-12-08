@@ -63,6 +63,14 @@
 					to get a daily calorie target.
 				</p>
 				<p v-else class="budget-sub">No calorie target for this day. The plan starts this week.</p>
+				<p v-if="weekLine" class="week-line" :class="weekLine.tone">{{ weekLine.text }}</p>
+				<p v-if="target" class="goal-line">
+					<span v-if="goalInfo">
+						<strong>{{ goalInfo.label }}</strong><template v-if="goalInfo.cutEnd">: cutting until {{ goalInfo.cutEnd }}, then holding weight to race day</template>
+					</span>
+					<span v-else>No body goal picked.</span>
+					<router-link :to="{ path: '/schedule', query: { open: 'fuel' } }">{{ goalInfo ? 'Change' : 'Pick one' }}</router-link>
+				</p>
 
 				<div v-if="target" class="bar" role="img" :aria-label="`${fmt(totals.kcal)} of ${fmt(target.intakeKcal)} kcal eaten`">
 					<div class="bar-track">
@@ -79,6 +87,9 @@
 							<span class="mono"><strong>{{ m.eaten }}</strong> / {{ m.goal }} g</span>
 						</div>
 						<div class="macro-track"><span :style="{ width: Math.min(100, (m.eaten / (m.goal || 1)) * 100) + '%' }" /></div>
+						<div v-if="m.label === 'Protein' && m.goal && m.goal - m.eaten >= 1" class="macro-left">
+							{{ Math.round(m.goal - m.eaten) }} g to go
+						</div>
 					</div>
 				</div>
 			</section>
@@ -191,14 +202,15 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NButton, NIcon, NInputNumber, NSelect, useMessage } from 'naive-ui'
 import { AddOutline, ChevronBackOutline, ChevronForwardOutline, CloseOutline, CopyOutline, WarningOutline } from '@vicons/ionicons5'
-import { addDays, format, parseISO } from 'date-fns'
+import { addDays, format, parseISO, startOfWeek } from 'date-fns'
 import { db, MISSING_MEALS } from '@/db'
 import { useFuelPlan } from '@/fuel'
 import { foodMissingTable, foods, foodsById, loadFoodLibrary, mealFoods, savedMeals } from '@/food'
-import { hydrateSettings } from '@/settings'
+import { hydrateSettings, settings } from '@/settings'
+import { BODY_GOALS } from '@/utils/energy'
 import { dailyWeights, hillOf, kmOf, loadStats, raceGoals, recordedOf, sportOf, workouts } from '@/stats'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
-import { copyEntries, kcalByDate, MEAL_SLOTS, mealTotals, portion, rescaleEntry } from '@/utils/meals'
+import { copyEntries, kcalByDate, MEAL_SLOTS, mealTotals, portion, rescaleEntry, weekBalance } from '@/utils/meals'
 import { flushMeals, isNetworkError, pendingMeals, queueMeal, unqueueMeal } from '@/mealQueue'
 import FoodsPanel from '@/components/food/FoodsPanel.vue'
 import SavedMealsPanel from '@/components/food/SavedMealsPanel.vue'
@@ -236,6 +248,12 @@ const nextRaceDate = computed(() =>
 	raceGoals.value.filter(g => g.date >= todayISO()).sort((a, b) => a.date.localeCompare(b.date))[0]?.date ?? null)
 const fuel = useFuelPlan({ workouts, dailyWeights, sportOf, kmOf, recordedOf, hillOf, goalDate: nextRaceDate })
 const target = computed(() => fuel.dayFuel(date.value))
+const goalInfo = computed(() => {
+	const g = settings.bodyGoal
+	if (!g) return null
+	const race = fuel.raceDate.value
+	return { label: BODY_GOALS[g].label, cutEnd: race ? format(parseISO(fuel.goalDate.value), 'd MMM') : null }
+})
 
 const entries = ref<MealEntry[]>([])
 const prevEntries = ref<MealEntry[]>([])
@@ -343,6 +361,26 @@ const historySummary = computed(() => {
 	return targeted.length >= 3
 		? `You averaged ${fmt(avg)} kcal over ${days}, and were within 10% of target on ${close} of ${targeted.length}.`
 		: `You averaged ${fmt(avg)} kcal over ${days}.`
+})
+
+/**
+ * How the week of the open day stands against the plan, over finished logged days.
+ * A cut lives or dies on the week, not on one big Saturday.
+ */
+const weekLine = computed(() => {
+	const monday = format(startOfWeek(parseISO(date.value), { weekStartsOn: 1 }), 'yyyy-MM-dd')
+	const b = weekBalance(historyDays.value, monday, todayISO())
+	if (!b) return null
+	const n = `${b.days} logged ${b.days === 1 ? 'day' : 'days'}`
+	// ±150 a day is inside what portions and labels get wrong anyway.
+	if (Math.abs(b.perDay) < 150) return { tone: 'ok', text: `This week: on plan over ${n} (${b.diff > 0 ? '+' : '−'}${fmt(Math.abs(b.diff))} kcal).` }
+	if (b.perDay < 0) {
+		// One short day is life; three in a week is a pattern worth a word.
+		return b.perDay <= -400 && b.days >= 3
+			? { tone: 'warn', text: `This week: ${fmt(-b.diff)} kcal under plan over ${n}. That's a deeper cut than planned, and it comes out of your running and your muscle. Eat it back on run days.` }
+			: { tone: 'ok', text: `This week: ${fmt(-b.diff)} kcal under plan over ${n}.` }
+	}
+	return { tone: 'over', text: `This week: ${fmt(b.diff)} kcal over plan over ${n}, about ${fmt(b.perDay)} a day.` }
 })
 
 /** The bar's scale: the target, or what was eaten when that's more, so going over shows. */
@@ -593,6 +631,13 @@ onMounted(async () => {
 .macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
 .macro-top { display: flex; justify-content: space-between; gap: 6px; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 6px; }
 .macro-top strong { color: var(--text-color); font-weight: 600; }
+.macro-left { margin: 5px 0 0; font-size: 0.74rem; color: var(--text-muted); }
+.goal-line { margin: 8px 0 0; font-size: 0.78rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.goal-line strong { color: var(--text-secondary); font-weight: 600; }
+.goal-line a { color: var(--primary-color); margin-left: auto; }
+.week-line { margin: 8px 0 0; font-size: 0.8rem; line-height: 1.45; color: var(--text-muted); }
+.week-line.warn { color: var(--warning-color); }
+.week-line.over { color: var(--text-secondary); }
 .macro-track { height: 5px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .macro-track span { display: block; height: 100%; background: var(--text-secondary); border-radius: 999px; transition: width 0.35s ease; }
 @media (max-width: 480px) { .macros { gap: 12px; } .macro-top { flex-direction: column; } }

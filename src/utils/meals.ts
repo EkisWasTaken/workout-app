@@ -103,3 +103,14 @@ export function diaryGap(scalePerDay: number | null, logged: { perDay: number; d
 	if (Math.abs(gap) < minGap) return null
 	return { kind: gap > 0 ? 'under' as const : 'over' as const, kcal: Math.abs(gap) }
 }
+
+/**
+ * Eaten minus planned, over the logged days of a stretch. Days are graded only
+ * when they have both a log and a target, so an unlogged day isn't read as a fast.
+ */
+export function weekBalance(days: { date: string; kcal: number | null; target: number | null }[], from: string, before: string) {
+	const graded = days.filter(d => d.date >= from && d.date < before && d.kcal != null && d.target != null)
+	if (!graded.length) return null
+	const diff = graded.reduce((s, d) => s + d.kcal! - d.target!, 0)
+	return { days: graded.length, diff: Math.round(diff), perDay: Math.round(diff / graded.length) }
+}
