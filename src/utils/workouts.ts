@@ -108,3 +108,42 @@ export function noteSteps(workout: Workout): string[] {
 	if (!raw) return []
 	return raw.split(/(?<=[.!?])\s+(?=[A-Z0-9🎯🏁])/).map(s => s.trim()).filter(Boolean)
 }
+
+export interface SessionPlan {
+	warmup: string | null
+	main: { reps: number; work: string; recovery: string | null } | null
+	cooldown: string | null
+	finish: string | null
+	/** Everything that is not a step: effort cues, HR caps, race tactics. */
+	cues: string[]
+}
+
+/**
+ * Pull the structure out of written notes so it can be laid out as a
+ * warm-up → main set → cool-down flow instead of a paragraph to read through.
+ * Sentences that are not a recognised step stay as cues, word for word.
+ */
+export function sessionPlan(notes?: string | null): SessionPlan {
+	const plan: SessionPlan = { warmup: null, main: null, cooldown: null, finish: null, cues: [] }
+	for (const s of noteSteps({ notes } as Workout)) {
+		let m: RegExpMatchArray | null
+		if (!plan.main && (m = s.match(/^Main set:\s*(\d+)\s*[x×]\s*(.+?)(?:\s+with\s+(.+?))?\.?$/i))) {
+			plan.main = { reps: Number(m[1]), work: m[2].trim(), recovery: m[3]?.trim() ?? null }
+		} else if (!plan.warmup && (m = s.match(/^Warm up\s+(.+?)(?:,\s*cool down\s+(.+?))?\.?$/i))) {
+			plan.warmup = m[1].trim()
+			plan.cooldown = m[2]?.trim() ?? null
+		} else if (!plan.finish && (m = s.match(/^Finish with\s+(.+?)\.?$/i))) {
+			plan.finish = m[1].replace(/(\d)\s*x\s*(?=\d)/gi, '$1 × ')
+		} else {
+			plan.cues.push(s)
+		}
+	}
+	return plan
+}
+
+/** Split text so paces, times and heart-rate caps can be drawn in bold. */
+export function emphasise(text: string): { t: string; b: boolean }[] {
+	const re = /(\d{1,2}:\d{2}(?:\s*\/\s*km)?|heart rate (?:under|over|passes|below) \d+|\d+\s*-\s*\d+\s*g carbs)/gi
+	// A capture group puts the matches at the odd indices of split().
+	return text.split(re).map((t, i) => ({ t, b: i % 2 === 1 })).filter(p => p.t)
+}

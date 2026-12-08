@@ -171,8 +171,8 @@
 
 				<!-- Notes -->
 				<div v-if="workout.notes" class="notes-block">
-					<span class="notes-label">Notes</span>
-					<p class="notes-text">{{ workout.notes }}</p>
+					<span class="notes-label">{{ workout.isCompleted ? 'Notes' : 'Session plan' }}</span>
+					<SessionPlan :workout="workout" :gym="sport === 'gym'" :style="{ '--tag-color': sportCol }" :pace="planPace?.value" />
 				</div>
 
 				<!-- Splits -->
@@ -227,9 +227,12 @@ import { cssColor, getSportColor, SPORT_LABELS } from '@/utils/workouts'
 import { buildActivityIndex, effectiveWorkoutType, resolveActivity, toActivityId } from '@/utils/workoutSport'
 import RouteMap from '@/components/RouteMap.vue'
 import GymExerciseList from '@/components/gym/GymExerciseList.vue'
+import SessionPlan from '@/components/SessionPlan.vue'
+import { sessionPace } from '@/utils/paceAdvice'
+import { currentVdot, hydrateFitness } from '@/fitness'
 import Skeleton from '@/components/Skeleton.vue'
 import StreamTracks, { type StreamTrack } from '@/components/charts/StreamTracks.vue'
-import { settings } from '@/settings'
+import { settings, targetForDate, easyHrCap } from '@/settings'
 import { PULSE_ZONES, getHRSettings, timeInZones, relativeEffort, fmtSecs, gradeAdjustedPace, estimateVO2max, estimateBikePower, repairedHrStream, activityAvgHR, activityMaxHR, splitHeartrates } from '@/utils/analysis'
 import { summariseHeartrate } from '@/utils/hrStream'
 import type { Workout, BestEffort } from '../types'
@@ -237,6 +240,15 @@ import type { Workout, BestEffort } from '../types'
 const route = useRoute()
 const router = useRouter()
 const workout = ref<Workout | null>(null)
+/** Same pace the schedule shows for this session, so the main set carries it. */
+const planPace = computed(() => workout.value && sessionPace(workout.value, {
+	currentVdot: currentVdot.value,
+	easyHrCap: easyHrCap.value,
+	goalFor: (date: string) => {
+		const t = targetForDate(date)
+		return t ? { vdot: t.neededVdot, distanceM: t.distanceM, name: t.name, terrain: t.terrainFactor } : null
+	},
+}))
 /** Every session, so a planned gym day can show what you lifted last time. */
 const history = ref<Workout[]>([])
 db.getWorkouts().then(w => { history.value = w }).catch(() => { /* "last time" is optional */ })
@@ -524,6 +536,7 @@ const streamTracks = computed<StreamTrack[]>(() => {
 })
 
 onMounted(async () => {
+	void hydrateFitness()
 	try {
 		const id = parseInt(route.params.id as string)
 		if (!isNaN(id)) {
@@ -660,7 +673,6 @@ onMounted(async () => {
 	border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px;
 }
 .notes-label { font-size: 0.72rem; color: var(--text-muted);  display: block; margin-bottom: 6px; }
-.notes-text { margin: 0; font-size: 0.9rem; color: var(--text-secondary); line-height: 1.6; }
 
 /* Splits */
 .splits-section { margin-top: 24px; }

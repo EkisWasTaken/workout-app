@@ -65,6 +65,17 @@ function loop(km: number, seedN: number, base = BASES[0]): [number, number][] {
 const acts: any[] = []
 const ws: any[] = []
 let id = 1
+// Planned sessions written the way generated plans write them, so the session-plan layout has something to draw.
+ws.push(
+	{ id: 9001, date: day(0), name: 'VO2 5x1200m', type: 'Running', isCompleted: 0, distance: 10, duration: 55, targetPace: 'Intervals',
+		notes: 'Main set: 5x1200 m with 2:30 jog. Even splits, last rep no slower than the first. Warm up 15 min easy + 4 strides, cool down 10 min easy.' },
+	{ id: 9002, date: day(0), name: 'Push', type: 'gym', gymType: 'Push', isCompleted: 0, duration: 55,
+		notes: 'Bench press 3x6-10; Incline machine press 3x8-12; Pec deck 2x10-15; Triceps pushdown 3x10-12. 1-2 reps in reserve. When every set hits the top of its rep range, go up in weight next time.' },
+	{ id: 9003, date: day(-1), name: 'Easy 6k', type: 'Running', isCompleted: 0, distance: 6, duration: 37, targetPace: 'Easy',
+		notes: 'Easy and conversational. Heart rate under 155 the whole way: slow down or walk hills to hold it. Finish with 6x20 s strides.' },
+	{ id: 9004, date: day(-2), name: '🏁 Julaftonlöpet 10k', type: 'Running', isCompleted: 0, distance: 13,
+		notes: 'Race. Goal under 45:00: open at 4:30/km, do not chase faster in the first 3 km, push from 7 km. Warm up 2 km easy with strides, cool down 1 km.' },
+)
 for (let d = 120; d >= -10; d--) {
 	const dow = addDays(now, -d).getDay()
 	const future = d < 0

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalWorkoutType, getWorkoutType, gymSplit } from './workouts'
+import { canonicalWorkoutType, emphasise, getWorkoutType, gymSplit, sessionPlan } from './workouts'
 import type { Workout } from '@/types'
 
 const w = (over: Partial<Workout>): Workout =>
@@ -58,5 +58,40 @@ describe('gymSplit', () => {
 	it('falls back to Other when there is nothing to go on', () => {
 		expect(gymSplit('')).toBe('Other')
 		expect(gymSplit(null)).toBe('Other')
+	})
+})
+
+describe('sessionPlan', () => {
+	it('lays an interval session out as warm-up, main set, cool-down', () => {
+		const p = sessionPlan('Main set: 5x1200 m with 2:30 jog. Even splits, last rep no slower than the first. Warm up 15 min easy + 4 strides, cool down 10 min easy.')
+		expect(p.main).toEqual({ reps: 5, work: '1200 m', recovery: '2:30 jog' })
+		expect(p.warmup).toBe('15 min easy + 4 strides')
+		expect(p.cooldown).toBe('10 min easy')
+		expect(p.cues).toEqual(['Even splits, last rep no slower than the first.'])
+	})
+
+	it('keeps an easy run as cues plus its strides finish', () => {
+		const p = sessionPlan('Easy and conversational. Heart rate under 155 the whole way: slow down or walk hills to hold it. Finish with 6x20 s strides.')
+		expect(p.main).toBeNull()
+		expect(p.finish).toBe('6 × 20 s strides')
+		expect(p.cues).toHaveLength(2)
+	})
+
+	it('reads a race warm-up with no main set', () => {
+		const p = sessionPlan('Race. Goal under 45:00: open at 4:30/km, push from 7 km. Warm up 2 km easy with strides, cool down 1 km.')
+		expect(p.warmup).toBe('2 km easy with strides')
+		expect(p.cooldown).toBe('1 km')
+		expect(p.cues).toEqual(['Race.', 'Goal under 45:00: open at 4:30/km, push from 7 km.'])
+	})
+
+	it('is empty for no notes', () => {
+		expect(sessionPlan(null)).toEqual({ warmup: null, main: null, cooldown: null, finish: null, cues: [] })
+	})
+})
+
+describe('emphasise', () => {
+	it('marks paces and heart-rate caps', () => {
+		expect(emphasise('Open at 4:30/km, heart rate under 175 after.').filter(p => p.b).map(p => p.t))
+			.toEqual(['4:30/km', 'heart rate under 175'])
 	})
 })

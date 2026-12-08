@@ -44,9 +44,9 @@ import { db } from '@/db'
 import { auth } from '@/auth'
 import { refreshFitness, currentVdot } from '@/fitness'
 import { hydrateSettings, settings, targetForDate, distanceGoals, easyHrCap } from '@/settings'
-import { getSportColor, isDistanceSport, noteSteps, SPORT_LABELS, SPORT_TYPES, type SportType } from '@/utils/workouts'
+import { getSportColor, isDistanceSport, SPORT_LABELS, SPORT_TYPES, type SportType } from '@/utils/workouts'
 import GymExerciseList from '@/components/gym/GymExerciseList.vue'
-import { parseExercises } from '@/utils/gym'
+import SessionPlan from '@/components/SessionPlan.vue'
 import { importFitFile, fitUpdates } from '@/utils/fitLink'
 import { sessionPace } from '@/utils/paceAdvice'
 import { fmtTime } from '@/utils/vdot'
@@ -373,11 +373,6 @@ const todayPace = (w: Workout) => sessionPace(w, {
 })
 
 const sportColor = (w: Workout) => getSportColor(sportOf(w))
-/** A gym list is drawn as exercises, so only the prose around it stays as bullets. */
-const sessionSteps = (w: Workout) => {
-	const parsed = sportOf(w) === 'gym' ? parseExercises(w.notes) : null
-	return noteSteps(parsed && parsed.exercises.length >= 3 ? { ...w, notes: parsed.notes } : w)
-}
 
 // ─── this week ────────────────────────────────────────────────────────────────
 
@@ -842,9 +837,8 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 								</span>
 							</div>
 							<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" />
-							<ul v-if="sessionSteps(w).length" class="ts-steps">
-								<li v-for="(step, i) in sessionSteps(w)" :key="i">{{ step }}</li>
-							</ul>
+							<SessionPlan :workout="w" :gym="sportOf(w) === 'gym'" :pace="todayPace(w)?.value" compact
+								:style="{ '--tag-color': sportColor(w) }" />
 							<form
 								v-if="loadFormId === w.id"
 								class="ts-load"
@@ -1246,12 +1240,6 @@ a.ob-label:hover { text-decoration: underline; }
 .ts-pill.pace.basis-fitness { color: var(--color-running-primary); border-color: color-mix(in srgb, var(--color-running-primary) 40%, transparent); }
 .ts-pill.pace.basis-goal { color: var(--primary-color); border-color: var(--primary-soft); background: var(--primary-soft); }
 .ts-pill.pace.basis-planned { color: var(--text-muted); font-family: inherit; }
-.ts-steps { margin: 9px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
-.ts-steps li { position: relative; padding-left: 15px; font-size: 0.8rem; color: var(--text-secondary); line-height: 1.4; }
-.ts-steps li::before {
-	content: ''; position: absolute; left: 3px; top: 7px;
-	width: 4px; height: 4px; border-radius: 50%; background: var(--text-muted);
-}
 .ts-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 .ts-complete, .ts-file {
 	display: inline-flex; align-items: center; justify-content: center; gap: 5px;
