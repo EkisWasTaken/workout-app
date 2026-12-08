@@ -29,6 +29,28 @@ export function chartTooltip(title: string, rows: TipRow[], note?: string | null
 	return `<div class="vc-tip"><div class="vc-tip-title">${esc(title)}</div>${body}${n}</div>`
 }
 
+/**
+ * A key per week from its label, made unique if two labels ever match, so a
+ * week keeps its bar in a keyed join as the weeks move on.
+ */
+export function weekKeys(labels: string[], n: number): string[] {
+	const seen = new Map<string, number>()
+	return Array.from({ length: n }, (_, i) => {
+		const label = labels[i] ?? String(i)
+		const k = seen.get(label) ?? 0
+		seen.set(label, k + 1)
+		return k ? `${label}#${k}` : label
+	})
+}
+
+/** Week axis label: "now" for the week in progress, and every other label on a narrow screen so they never collide. */
+export function weekTick(labels: string[], i: number, narrow: boolean): string {
+	const last = labels.length - 1
+	if (i === last) return 'now'
+	if (narrow && (last - i) % 2) return ''
+	return labels[i] ?? ''
+}
+
 /** Time-axis tick labels that stay short: months over long spans, days over short ones. */
 export function timeTickFormat(spanMs: number) {
 	const days = spanMs / 86_400_000

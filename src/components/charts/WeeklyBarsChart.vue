@@ -19,7 +19,7 @@ import { scaleBand, scaleLinear, type ScaleBand, type ScaleLinear } from 'd3-sca
 import { axisBottom, axisLeft } from 'd3-axis'
 import { curveMonotoneX, line } from 'd3-shape'
 import { easeBackOut } from 'd3-ease'
-import { chartTooltip, paddedDomain, recentVsPrior } from './charts'
+import { chartTooltip, paddedDomain, recentVsPrior, weekKeys, weekTick } from './charts'
 import { barPath, drawLineIn, frame, hitArea, layer, move, setPath, useChartTip, useRedraw, type DrawMode, type Sel } from './draw'
 import { useChartWidth, useInView } from './motion'
 
@@ -46,15 +46,10 @@ const chartHeight = computed(() => (narrow.value ? Math.round(props.height * 0.8
 
 const last = computed(() => props.totals.length - 1)
 
-/** One per week, keyed by its label (made unique if two ever match) so a week keeps its bar as weeks move on. */
+/** One per week, keyed by week so a week keeps its bar as the weeks move on. */
 const weeks = computed(() => {
-	const seen = new Map<string, number>()
-	return props.totals.map((total, i) => {
-		const label = props.labels[i] ?? String(i)
-		const n = seen.get(label) ?? 0
-		seen.set(label, n + 1)
-		return { key: n ? `${label}#${n}` : label, i, total, avg: props.average[i] as number | undefined }
-	})
+	const keys = weekKeys(props.labels, props.totals.length)
+	return props.totals.map((total, i) => ({ key: keys[i], i, total, avg: props.average[i] as number | undefined }))
 })
 type Week = (typeof weeks.value)[number]
 
@@ -82,13 +77,6 @@ const trend = computed(() => {
 
 const barColor = (w: Week) =>
 	w.i === last.value ? `color-mix(in srgb, ${props.color} 38%, transparent)` : props.color
-
-const tickLabel = (i: number) => {
-	if (i === last.value) return 'now'
-	// Every other label on narrow screens so they never collide.
-	if (narrow.value && (last.value - i) % 2) return ''
-	return props.labels[i] ?? ''
-}
 
 function template(w: Week) {
 	const current = w.i === last.value
@@ -137,7 +125,7 @@ function draw(mode: DrawMode) {
 		.call(axisLeft(y).tickValues(yTicks).tickFormat(v => fmt(+v)).tickSize(-iw).tickPadding(8))
 	const index = new Map(data.map(w => [w.key, w.i]))
 	move(layer(root, 'vc-x vc-axis').attr('transform', `translate(0,${ih})`), mode)
-		.call(axisBottom(x).tickFormat(k => tickLabel(index.get(k) ?? -1)).tickSize(0).tickPadding(9))
+		.call(axisBottom(x).tickFormat(k => weekTick(props.labels, index.get(k) ?? -1, narrow.value)).tickSize(0).tickPadding(9))
 
 	const bars = layer(root, 'vc-bars').selectAll<SVGPathElement, Week>('path')
 		.data(data, w => w.key).join(

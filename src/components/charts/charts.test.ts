@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { progressVerdict, recentVsPrior, windowProgress } from './charts'
+import { progressVerdict, recentVsPrior, weekKeys, weekTick, windowProgress } from './charts'
 
 describe('chart progress helpers', () => {
 	it('measures first to last real value inside the window', () => {
@@ -17,5 +17,15 @@ describe('chart progress helpers', () => {
 	it('compares recent complete weeks with the ones before, skipping the week in progress', () => {
 		expect(recentVsPrior([10, 10, 10, 10, 12, 12, 12, 12, 3], 4)).toEqual({ recent: 12, prior: 10, pct: 20 })
 		expect(recentVsPrior([1, 2, 3], 4)).toBeNull()
+	})
+
+	it('keys weeks by label, unique even when two labels match', () => {
+		expect(weekKeys(['1/9', '8/9', '8/9'], 3)).toEqual(['1/9', '8/9', '8/9#1'])
+	})
+
+	it('labels the current week now, and every other week on narrow screens', () => {
+		const labels = ['1/9', '8/9', '15/9', '22/9']
+		expect([0, 1, 2, 3].map(i => weekTick(labels, i, false))).toEqual(['1/9', '8/9', '15/9', 'now'])
+		expect([0, 1, 2, 3].map(i => weekTick(labels, i, true))).toEqual(['', '8/9', '', 'now'])
 	})
 })
