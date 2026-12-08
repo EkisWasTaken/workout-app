@@ -16,7 +16,7 @@ const esc = (s: string) =>
 
 /**
  * Tooltip HTML. Everything is escaped — labels include activity names, which
- * are user data, and Unovis inserts the template as markup.
+ * are user data, and the tooltip inserts this as markup.
  */
 export function chartTooltip(title: string, rows: TipRow[], note?: string | null): string {
 	const body = rows.map(r => {

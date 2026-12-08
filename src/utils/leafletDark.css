@@ -5,17 +5,6 @@
  * `.leaflet-dark`, which `createDarkMap` puts on the container.
  */
 
-/* @unovis/ts injects global Leaflet overrides for its own map component the
-   moment any chart is imported, and one of them drops .leaflet-overlay-pane to
-   z-index 1 — which puts routes *under* the tiles. This restores Leaflet's own
-   pane order for our maps without fighting over the globals. */
-.leaflet-dark .leaflet-tile-pane { z-index: 200; }
-.leaflet-dark .leaflet-overlay-pane { z-index: 400; }
-.leaflet-dark .leaflet-shadow-pane { z-index: 500; }
-.leaflet-dark .leaflet-marker-pane { z-index: 600; }
-.leaflet-dark .leaflet-tooltip-pane { z-index: 650; }
-.leaflet-dark .leaflet-popup-pane { z-index: 700; }
-
 /* The basemap is CARTO's dark style, already drawn for a dark ground, so it
    needs no filtering. This rule is only for the fallback: when those tiles
    can't be reached, createDarkMap swaps in plain OSM and adds this class, and

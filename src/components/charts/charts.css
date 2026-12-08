@@ -1,70 +1,9 @@
 /*
- * Unovis, dressed in the app's design tokens.
- *
- * Unovis draws SVG styled through CSS custom properties, so the charts inherit
- * the theme directly — no reading colours in JavaScript and rebuilding the chart
- * when they change, which is what Chart.js's canvas required. The `--vis-dark-*`
- * set is mapped too, so Unovis's own dark mode can never override the tokens.
+ * Styles shared by the D3 chart components in this folder. Each draws into an
+ * <svg> it sizes itself; colours come from the theme tokens through `style`,
+ * so dark and light follow without a redraw.
  */
-/* `:root:root` outranks the defaults Unovis injects on plain :root at runtime. */
-:root:root,
-html[data-theme] {
-	--vis-font-family: var(--font-family);
-	--vis-color-main: var(--primary-color);
-	--vis-color-grey: var(--text-muted);
-
-	--vis-axis-font-family: var(--font-family);
-	--vis-axis-tick-label-color: var(--text-muted);
-	--vis-axis-tick-label-font-size: 11.5px;
-	--vis-axis-label-color: var(--text-muted);
-	--vis-axis-label-font-size: 11.5px;
-	--vis-axis-label-weight: 500;
-	--vis-axis-grid-color: var(--border-subtle);
-	--vis-axis-grid-line-width: 1px;
-	--vis-axis-tick-color: transparent;
-	--vis-axis-domain-color: transparent;
-
-	--vis-dark-axis-tick-label-color: var(--text-muted);
-	--vis-axis-tick-label-weight: 400;
-	--vis-dark-axis-label-color: var(--text-muted);
-	--vis-dark-axis-grid-color: var(--border-subtle);
-	--vis-dark-axis-tick-color: transparent;
-	--vis-dark-axis-domain-color: transparent;
-
-	--vis-tooltip-background-color: var(--surface-elevated);
-	--vis-tooltip-border-color: var(--border-strong);
-	--vis-tooltip-text-color: var(--text-color);
-	--vis-tooltip-border-radius: 9px;
-	--vis-tooltip-padding: 9px 11px;
-	--vis-tooltip-box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-	--vis-tooltip-transition-duration: 120ms;
-	--vis-dark-tooltip-background-color: var(--surface-elevated);
-	--vis-dark-tooltip-border-color: var(--border-strong);
-	--vis-dark-tooltip-text-color: var(--text-color);
-
-	--vis-crosshair-line-stroke-color: var(--text-muted);
-	--vis-crosshair-line-stroke-dasharray: 3 3;
-	--vis-crosshair-line-stroke-opacity: 0.8;
-	--vis-crosshair-circle-stroke-color: var(--surface-color);
-	--vis-crosshair-circle-stroke-width: 2px;
-
-	--vis-plotline-label-font-size: 11.5px;
-	--vis-plotline-width: 1.5px;
-	--vis-dark-plotline-label-color: var(--text-secondary);
-
-	/* A gap bridged on purpose (connectGaps) should look like the rest of the line. */
-	--vis-line-gapfill-stroke-dasharray: none;
-	--vis-line-gapfill-stroke-opacity: 1;
-
-	--vis-scatter-stroke-color: var(--surface-color);
-	--vis-scatter-stroke-width: 0;
-	--vis-scatter-hover-stroke-width: 2px;
-	--vis-dark-stacked-bar-stroke-color: transparent;
-}
-
-/* ─── D3 charts ──────────────────────────────────────────────────────────────
-   Drawn into an <svg> sized by the component; colours come from the theme
-   tokens through `style`, so dark and light follow without a redraw. */
+/* touch-action: a finger has to be able to scroll the page past a chart. */
 .vc-box { position: relative; width: 100%; touch-action: pan-y; }
 .vc-svg { display: block; overflow: visible; }
 .vc-axis text { fill: var(--text-muted); font-size: 11.5px; font-family: var(--font-family); }
@@ -85,8 +24,6 @@ html[data-theme] {
 	background: var(--surface-elevated); border: 1px solid var(--border-strong); color: var(--text-color);
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-/* A finger has to be able to scroll the page past a chart. */
-.ts-chart, .wb-chart { touch-action: pan-y; }
 
 /* Tooltip body, rendered from chartTooltip() in charts.ts. */
 .vc-tip { font-size: 0.82rem; line-height: 1.5; min-width: 150px; }
