@@ -9,10 +9,11 @@
  * This draws the metric's rolling value — the same number as the headline — so
  * the last point is what the card says and the ringed point is what it's being
  * compared with. Missing weeks are gaps, not zeros; the scale fits the data, not
- * zero; and the curve is monotone so smoothing never invents a peak or a dip
- * that isn't in the numbers.
+ * zero; and the curve is monotone (d3's curveMonotoneX) so smoothing never
+ * invents a peak or a dip that isn't in the numbers.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
+import { area, curveMonotoneX, line } from 'd3-shape'
 import type { Direction } from '@/utils/progress'
 
 const props = withDefaults(defineProps<{
@@ -57,48 +58,13 @@ const scaled = computed(() => {
 
 type Pt = { x: number; y: number; i: number }
 
-/** Monotone cubic (Fritsch–Carlson) path through consecutive points. */
-function monotonePath(pts: Pt[]): string {
-	if (pts.length === 1) return `M${pts[0].x},${pts[0].y}`
-	const n = pts.length
-	const dx: number[] = [], m: number[] = []
-	for (let i = 0; i < n - 1; i++) {
-		dx.push(pts[i + 1].x - pts[i].x)
-		m.push((pts[i + 1].y - pts[i].y) / dx[i])
-	}
-	const t: number[] = [m[0]]
-	for (let i = 1; i < n - 1; i++) t.push(m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2)
-	t.push(m[n - 2])
-	for (let i = 0; i < n - 1; i++) {
-		if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue }
-		const a = t[i] / m[i], b = t[i + 1] / m[i]
-		const s = a * a + b * b
-		if (s > 9) { const k = 3 / Math.sqrt(s); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i] }
-	}
-	let d = `M${pts[0].x.toFixed(2)},${pts[0].y.toFixed(2)}`
-	for (let i = 0; i < n - 1; i++) {
-		const c1x = pts[i].x + dx[i] / 3, c1y = pts[i].y + (t[i] * dx[i]) / 3
-		const c2x = pts[i + 1].x - dx[i] / 3, c2y = pts[i + 1].y - (t[i + 1] * dx[i]) / 3
-		d += ` C${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${pts[i + 1].x.toFixed(2)},${pts[i + 1].y.toFixed(2)}`
-	}
-	return d
-}
-
-/** Runs of consecutive non-null points; a gap in the data is a gap in the line. */
-const runs = computed(() => {
-	const out: Pt[][] = []
-	let cur: Pt[] = []
-	for (const p of scaled.value ?? []) {
-		if (p) cur.push(p)
-		else if (cur.length) { out.push(cur); cur = [] }
-	}
-	if (cur.length) out.push(cur)
-	return out
-})
-
-const paths = computed(() => runs.value.map(monotonePath))
-const areas = computed(() => runs.value.filter(r => r.length > 1).map(r =>
-	`${monotonePath(r)} L${r[r.length - 1].x.toFixed(2)},${props.height} L${r[0].x.toFixed(2)},${props.height} Z`))
+/** Monotone curves (never overshooting a point); a null value breaks the line, so a gap in the data stays a gap. */
+const linePath = computed(() => scaled.value
+	? line<Pt | null>().defined(p => p !== null).x(p => p!.x).y(p => p!.y).curve(curveMonotoneX)(scaled.value) ?? ''
+	: '')
+const areaPath = computed(() => scaled.value
+	? area<Pt | null>().defined(p => p !== null).x(p => p!.x).y0(props.height).y1(p => p!.y).curve(curveMonotoneX)(scaled.value) ?? ''
+	: '')
 
 const last = computed(() => {
 	const s = scaled.value
@@ -127,7 +93,7 @@ const hoverText = computed(() => {
 	return `${when}: ${label}`
 })
 
-const uid = `ts${Math.random().toString(36).slice(2, 9)}`
+const uid = `ts-${useId().replace(/[^\w-]/g, '')}`
 </script>
 
 <template>
@@ -148,9 +114,9 @@ const uid = `ts${Math.random().toString(36).slice(2, 9)}`
 					<stop offset="100%" stop-color="currentColor" stop-opacity="0" />
 				</linearGradient>
 			</defs>
-			<path v-for="(a, i) in areas" :key="'a' + i" :d="a" :fill="`url(#${uid})`" stroke="none" />
+			<path :d="areaPath" :fill="`url(#${uid})`" stroke="none" />
 			<path
-				v-for="(p, i) in paths" :key="'p' + i" :d="p"
+				:d="linePath"
 				fill="none" stroke="currentColor" stroke-width="1.6"
 				stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"
 			/>
