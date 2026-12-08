@@ -19,7 +19,7 @@ import { scaleLinear, type ScaleLinear } from 'd3-scale'
 import { axisBottom, axisLeft } from 'd3-axis'
 import { area, curveLinear, curveMonotoneX, line } from 'd3-shape'
 import { bisector } from 'd3-array'
-import { easeBackOut } from 'd3-ease'
+import { easeBackOut, easeLinear } from 'd3-ease'
 import { format } from 'date-fns'
 import { chartTooltip, paddedDomain, progressVerdict, timeTickFormat, timeTickValues, windowProgress, type Direction, type TipRow } from './charts'
 import { DRAW_MS, drawLineIn, frame, hitArea, layer, move, setPath, useChartTip, useRedraw, type DrawMode, type Sel } from './draw'
@@ -52,6 +52,16 @@ export interface ChartSeries {
 	area?: boolean
 	/** Straight segments instead of the smoothed curve, for a plan rather than data. */
 	straight?: boolean
+}
+
+/**
+ * A stretch of time to draw the eye to, e.g. the weeks behind today's fitness:
+ * on first sight a soft band sweeps across it, then fades.
+ */
+export interface Highlight {
+	from: number
+	to: number
+	label: string
 }
 
 /** A shaded horizontal stripe, e.g. the healthy range of a value. */
@@ -105,6 +115,8 @@ const props = withDefaults(defineProps<{
 	defaultDays?: number | null
 	/** Let stray dots fall off the top or bottom so the line keeps the height. */
 	robust?: boolean
+	/** Swept across once, after the lines draw in. Not shown at all without motion. */
+	highlight?: Highlight | null
 }>(), {
 	goals: () => [],
 	height: 230,
@@ -118,6 +130,7 @@ const props = withDefaults(defineProps<{
 	bands: () => [],
 	defaultDays: null,
 	robust: false,
+	highlight: null,
 })
 
 type Row = { x: number; [k: string]: number | string | boolean | undefined }
@@ -309,6 +322,28 @@ function draw(mode: DrawMode) {
 		.attr('x', 0).attr('width', iw).style('fill', b => b.color)
 	move(bands, mode).attr('y', b => bandBox(b).top).attr('height', b => bandBox(b).h)
 	appear(bands, 0.13)
+
+	// The highlight sweep, entry only: a band grows across the range behind a thin
+	// leading line, holds a moment, and fades. A data update lets a running sweep
+	// finish (data often settles just after first sight); a resize clears it.
+	const sweep = layer(plot, 'vc-sweep')
+	if (mode !== 'update') {
+		sweep.interrupt('fade').style('opacity', 1)
+		sweep.selectAll('*').remove()
+	}
+	const hl = props.highlight
+	const a = hl ? x(Math.max(hl.from, xd[0])) : 0, b = hl ? x(Math.min(hl.to, xd[1])) : 0
+	if (enter && hl && b - a > 4) {
+		const start = DRAW_MS + 300, run = 1200
+		sweep.append('rect').attr('x', a).attr('width', 0).attr('height', ih)
+			.transition().delay(start).duration(run).ease(easeLinear).attr('width', b - a)
+		sweep.append('line').attr('x1', a).attr('x2', a).attr('y2', ih)
+			.transition().delay(start).duration(run).ease(easeLinear).attr('x1', b).attr('x2', b)
+		sweep.append('text').attr('x', a + 6).attr('y', 14).text(hl.label).style('opacity', 0)
+			.transition().delay(start).duration(400).style('opacity', 1)
+		sweep.transition('fade').delay(start + run + 900).duration(700).style('opacity', 0)
+			.on('end', () => sweep.selectAll('*').remove())
+	}
 
 	// Ground shaded under a line, from its first point to its last.
 	const floor = y(yd[0])

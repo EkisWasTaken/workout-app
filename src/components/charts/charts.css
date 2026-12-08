@@ -16,6 +16,9 @@
 .vc-start text, .vc-goals text { font-size: 11.5px; font-family: var(--font-family); }
 .vc-start text { fill: var(--text-muted); }
 .vc-hit rect { fill: transparent; }
+.vc-sweep rect { fill: var(--primary-color); opacity: 0.12; }
+.vc-sweep line { stroke: var(--primary-color); stroke-width: 1.5px; }
+.vc-sweep text { fill: var(--primary-color); font-size: 11.5px; font-weight: 600; font-family: var(--font-family); }
 .vc-cross line { stroke: var(--text-muted); stroke-dasharray: 3 3; opacity: 0.8; }
 .vc-cross circle { stroke: var(--surface-color); stroke-width: 2px; }
 .vc-tip-box {

@@ -9,7 +9,7 @@
 import { computed, ref } from 'vue'
 import { differenceInCalendarDays, parseISO, format } from 'date-fns'
 import HowItWorks from '@/components/stats/HowItWorks.vue'
-import TimeSeriesChart, { type ChartSeries, type GoalLine } from '@/components/charts/TimeSeriesChart.vue'
+import TimeSeriesChart, { type ChartSeries, type GoalLine, type Highlight } from '@/components/charts/TimeSeriesChart.vue'
 import { currentVdot, fitnessLine, vdotSamples } from '@/fitness'
 import { activities, hrSettings } from '@/stats'
 import { aerobicPacePoints } from '@/utils/progress'
@@ -76,6 +76,13 @@ const series = computed<ChartSeries[]>(() => {
 const goalLines = computed<GoalLine[]>(() => goal.value
 	? [{ label: `Goal ${fmtTime(goal.value.goalTimeSecs)}`, value: goal.value.neededVdot, color: 'var(--success-color)' }] : [])
 
+/** The run-up: the last three weeks before race day, the taper the plan builder lays out. */
+const taper = computed<Highlight | null>(() => {
+	if (!goal.value) return null
+	const race = parseISO(goal.value.date).getTime()
+	return { from: race - 21 * 86_400_000, to: race, label: 'Taper' }
+})
+
 /** Where the last eight weeks of the estimate would land you on race day. */
 const trendNote = computed(() => {
 	const e = estimate.value
@@ -122,7 +129,7 @@ const trendNote = computed(() => {
 				<span v-if="gapSecs !== null && gapSecs > 0" class="gap">{{ fmtTime(gapSecs) }} to find</span>
 				<span v-else class="gap ahead">Goal pace already in reach</span>
 			</p>
-			<TimeSeriesChart :series="series" :goals="goalLines" :height="260" :y-format="(v: number) => fmtTime(timeAt(v))"
+			<TimeSeriesChart :series="series" :goals="goalLines" :highlight="taper" :height="260" :y-format="(v: number) => fmtTime(timeAt(v))"
 				date-format="d MMM yyyy" :ranges="false" />
 			<p v-if="trendNote" class="climb-trend">{{ trendNote }}</p>
 			<HowItWorks title="How the estimate works">

@@ -15,7 +15,7 @@ import EmptyState from '@/components/stats/EmptyState.vue'
 import CountUp from '@/components/stats/CountUp.vue'
 import SectionHead from '@/components/stats/SectionHead.vue'
 import HowItWorks from '@/components/stats/HowItWorks.vue'
-import TimeSeriesChart, { type Band, type ChartSeries } from '@/components/charts/TimeSeriesChart.vue'
+import TimeSeriesChart, { type Band, type ChartSeries, type Highlight } from '@/components/charts/TimeSeriesChart.vue'
 import { load, loaded } from '@/stats'
 
 const t = (d: string) => parseISO(d).getTime()
@@ -24,6 +24,12 @@ const loadSeries = computed<ChartSeries[]>(() => [{
 	key: 'fitness', label: 'Fitness', kind: 'line', color: 'var(--primary-color)', width: 3, area: true,
 	points: (load.value?.series ?? []).map(p => ({ x: t(p.date), y: p.fitness })),
 }])
+/** Fitness is an average of about the last six weeks: those are the weeks behind today's number. */
+const fitnessWindow = computed<Highlight | null>(() => {
+	const s = load.value?.series ?? []
+	const last = s[s.length - 1]
+	return last ? { from: t(last.date) - 42 * 86_400_000, to: t(last.date), label: 'Last 6 weeks' } : null
+})
 
 /** Status in words, and what to do about it this week. */
 const STATUS: Record<string, { word: string; advice: string }> = {
@@ -99,6 +105,7 @@ const sourceNote = computed(() => {
 			<section class="stat-panel stat-card">
 				<TimeSeriesChart
 					:series="loadSeries"
+					:highlight="fitnessWindow"
 					:legend="false"
 					:height="230"
 					:default-days="182"
