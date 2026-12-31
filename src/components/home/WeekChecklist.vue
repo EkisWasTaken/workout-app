@@ -1,11 +1,10 @@
 <script setup lang="ts">
-/** The week as seven days, each session drawn small, with a circle to tick it off or untick it. */
+/** The week as seven days with a tile per session: filled once done, tinted while planned, dashed if missed. */
 import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
 import { CheckmarkOutline } from '@vicons/ionicons5'
 import { addDays, format } from 'date-fns'
-import SessionShape from '@/components/SessionShape.vue'
-import { getSportColor, SPORT_LABELS, type SportType } from '@/utils/workouts'
+import { SPORT_LABELS, type SportType } from '@/utils/workouts'
 import type { Workout } from '@/types'
 
 const props = defineProps<{
@@ -50,10 +49,7 @@ const action = (w: Workout) => w.isCompleted === 1 ? `Untick ${w.name}`
 				<li v-if="!d.sessions.length" class="wc-none">Rest</li>
 				<li v-for="w in d.sessions" :key="w.id" class="wc-row"
 					:class="{ done: w.isCompleted === 1, missed: d.past && w.isCompleted !== 1 }"
-					:style="{ '--c': getSportColor(sportOf(w)) }">
-					<router-link :to="`/workout/${w.id}`" class="wc-shape" tabindex="-1" aria-hidden="true">
-						<SessionShape :workout="w" :style="{ '--tag-color': getSportColor(sportOf(w)) }" />
-					</router-link>
+					:style="{ '--c': `var(--color-${sportOf(w)}-primary)` }">
 					<router-link :to="`/workout/${w.id}`" class="wc-name">{{ w.name }}</router-link>
 					<span class="wc-detail">{{ detail(w) }}</span>
 					<button type="button" class="wc-check" :disabled="busyId !== null" :aria-pressed="w.isCompleted === 1"
@@ -71,41 +67,35 @@ const action = (w: Workout) => w.isCompleted === 1 ? `Untick ${w.name}`
 .wc-wrap { container-type: inline-size; }
 .wc, .wc-list { list-style: none; margin: 0; padding: 0; }
 .wc { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-.wc-day { padding: 10px; border-radius: 16px; background: var(--surface-2); }
-.wc-day.today { box-shadow: inset 0 0 0 2px var(--primary-color); }
-.wc-date { font-size: 0.86rem; font-weight: 650; color: var(--text-secondary); }
-.wc-day.today .wc-date { color: var(--primary-color); }
-.wc-none { padding: 14px 0; font-size: 0.86rem; color: var(--text-muted); }
-.wc-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; margin-top: 10px; }
-.wc-row + .wc-row { padding-top: 10px; border-top: 1px solid var(--border-color); }
-.wc-shape { grid-column: 1 / -1; min-height: 40px; margin-bottom: 6px; }
-.wc-row.missed .wc-shape { opacity: 0.45; }
-.wc-name { font-size: 0.9rem; font-weight: 650; line-height: 1.25; color: var(--text-color); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
-.wc-detail { grid-column: 1; font-size: 0.8rem; color: var(--text-muted); }
-/* A 44px target around a 26px circle: easy to hit with a thumb. */
-.wc-check { grid-column: 2; grid-row: 2 / span 2; justify-self: end; margin-right: -9px; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: none; padding: 0; cursor: pointer; }
+.wc-list { display: grid; gap: 6px; }
+.wc-date { display: block; margin-bottom: 7px; font-size: 0.88rem; font-weight: 650; color: var(--text-secondary); }
+.wc-day.today .wc-date { color: var(--primary-color); font-weight: 750; }
+.wc-none { padding: 6px 0; font-size: 0.9rem; color: var(--text-muted); }
+.wc-row { --ink: var(--text-color); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-content: center; min-height: 60px; box-sizing: border-box; padding: 8px 2px 8px 12px; border-radius: 14px; border: 2px solid transparent; background: color-mix(in srgb, var(--c) 24%, transparent); color: var(--ink); }
+.wc-row.done { --ink: var(--background-color); background: var(--c); }
+.wc-row.missed { background: none; border: 2px dashed color-mix(in srgb, var(--c) 45%, transparent); }
+.wc-name { font-size: 0.92rem; font-weight: 700; line-height: 1.2; color: inherit; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+/* The whole tile opens the session; the circle sits above it. */
+.wc-name::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.wc-detail { grid-column: 1; margin-top: 2px; font-size: 0.84rem; font-weight: 550; }
+.wc-check { position: relative; grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 40px; height: 44px; display: grid; place-items: center; background: none; border: none; padding: 0; cursor: pointer; }
 .wc-check:disabled { cursor: progress; }
-.wc-circle { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; font-size: 1rem; color: var(--background-color); transition: background 0.2s; }
-.wc-check:hover .wc-circle { background: color-mix(in srgb, var(--c) 25%, transparent); }
+.wc-circle { width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; font-size: 0.95rem; color: var(--c); transition: background 0.2s; }
+.wc-check:hover .wc-circle { background: color-mix(in srgb, var(--c) 35%, transparent); }
 .wc-check:focus-visible { outline: 2px solid var(--primary-color); border-radius: 50%; }
-.wc-row.done .wc-circle { background: var(--c); animation: wc-pop 0.35s ease-out; }
+.wc-row.done .wc-circle { background: var(--ink); border-color: var(--ink); animation: wc-pop 0.35s ease-out; }
 @keyframes wc-pop { 50% { transform: scale(1.25); } }
-.wc-row.missed .wc-circle { border-style: dashed; }
 
-/* Too narrow for seven columns: a row per session, its shape on the right. */
+/* Too narrow for seven columns: the days run down the page. */
 @container (max-width: 860px) {
-	.wc { grid-template-columns: minmax(0, 1fr); gap: 0; }
-	.wc-day { display: grid; grid-template-columns: 58px minmax(0, 1fr); padding: 4px 0; border-radius: 0; background: none; border-top: 1px solid var(--border-color); }
-	.wc-day:first-child { border-top: none; }
-	.wc-day.today { box-shadow: none; }
-	.wc-date { padding-top: 15px; }
-	.wc-row { grid-template-columns: minmax(0, 1fr) minmax(70px, 32%) 44px; column-gap: 12px; margin-top: 0; min-height: 52px; }
-	.wc-row + .wc-row { padding-top: 0; }
-	.wc-shape { grid-column: 2; grid-row: 1 / span 2; min-height: 0; margin: 0; }
-	.wc-shape :deep(.shape) { --h: 32px; }
-	.wc-name { grid-column: 1; align-self: end; display: block; white-space: nowrap; text-overflow: ellipsis; }
-	.wc-detail { align-self: start; }
-	.wc-check { grid-column: 3; grid-row: 1 / span 2; }
+	.wc { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+	.wc-day { display: grid; grid-template-columns: 56px minmax(0, 1fr); }
+	.wc-date { margin: 0; padding-top: 14px; }
+	.wc-none { padding: 12px 0; }
+	.wc-row { grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; column-gap: 10px; min-height: 48px; padding: 2px 2px 2px 14px; }
+	.wc-name { display: block; white-space: nowrap; text-overflow: ellipsis; }
+	.wc-detail { grid-column: 2; margin: 0; }
+	.wc-check { grid-column: 3; grid-row: 1; width: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .wc-row.done .wc-circle { animation: none; } }
 </style>

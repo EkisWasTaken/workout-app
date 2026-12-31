@@ -43,7 +43,6 @@
       <template v-else>
       <div v-if="loadingTemplates" class="tpl-grid">
         <div v-for="i in 3" :key="i" class="tpl-card">
-          <Skeleton height="84px" radius="14px" :delay="i * 90" />
           <Skeleton width="60%" height="24px" :delay="i * 90 + 40" />
           <Skeleton width="80%" height="14px" :delay="i * 90 + 80" />
         </div>
@@ -51,11 +50,9 @@
 
       <div v-else-if="templates.length" class="tpl-grid">
         <article v-for="t in templates" :key="t.id" class="tpl-card" :style="{ '--tag-color': kindColor(t.kind) }">
-          <div class="tpl-draw">
-            <SessionGraph v-if="partsFor(t).length" :parts="partsFor(t)" bare compact aria-hidden="true" />
-          </div>
           <h2>{{ t.name }}</h2>
           <p class="tpl-facts">{{ templateSummary(t) }}</p>
+          <SessionGraph v-if="shapes.get(t.id)" class="tpl-draw" :parts="shapes.get(t.id)!" bare compact aria-hidden="true" />
           <!-- The exercises are the point of a gym template: without them every push day looks the same. -->
           <ul v-if="exercisesByTemplate[t.id]?.length" class="tpl-lifts">
             <li v-for="ex in exercisesByTemplate[t.id].slice(0, 4)" :key="ex.id"><span>{{ ex.exercise_name }}</span><b>{{ setsReps(ex) }}</b></li>
@@ -92,7 +89,7 @@
           </div>
           <label v-if="isDistanceKind" class="form-group"><span class="form-legend">Target pace per km</span><input v-model="newTemplate.target_pace" type="text" placeholder="5:00" /></label>
 
-          <SessionGraph v-if="formParts.length" :key="formParts.length" :parts="formParts" :bare="newTemplate.kind === 'gym'" class="tpl-live" />
+          <SessionGraph v-if="formParts.length" :key="formParts.length" :parts="formParts" class="tpl-live" />
 
           <div v-if="newTemplate.kind === 'gym'" class="form-group">
             <span class="form-legend">Exercises</span>
@@ -120,7 +117,7 @@
 
       <CustomModal v-model:show="showScheduleModal" :title="scheduleTarget?.name ?? 'Add to schedule'">
         <form class="form-container" :style="{ '--tag-color': kindColor(scheduleTarget?.kind) }" @submit.prevent="confirmSchedule">
-          <SessionGraph v-if="scheduleTarget && partsFor(scheduleTarget).length" :parts="partsFor(scheduleTarget)" :bare="(scheduleTarget.kind ?? 'gym') === 'gym'" class="tpl-live" />
+          <SessionGraph v-if="scheduleTarget && draw(scheduleTarget).length" :parts="draw(scheduleTarget)" class="tpl-live" />
           <label class="form-group"><span class="form-legend">Date</span><input v-model="scheduleDate" type="date" required /></label>
           <div class="form-group"><span class="form-legend">How many weeks in a row</span>
             <div class="choices" role="group" aria-label="Weeks in a row"><button v-for="n in REPEATS" :key="n" type="button" :aria-pressed="scheduleWeeks === n" @click="scheduleWeeks = n">{{ n === 1 ? 'Just once' : n }}</button></div>
@@ -146,7 +143,7 @@ import { auth } from '@/auth';
 import { buildWorkoutFromTemplate, KIND_TO_TYPE } from '@/utils/templateSession';
 import { GYM_PROGRAM, withLibraryExercises } from '@/utils/gym';
 import { gymSplit } from '@/utils/workouts';
-import { gymGraph, sessionGraph, type SessionPart } from '@/utils/sessionGraph';
+import { intervalShape, sessionGraph, type SessionPart } from '@/utils/sessionGraph';
 import CustomModal from '@/components/CustomModal.vue';
 import NumField from '@/components/NumField.vue';
 import SessionGraph from '@/components/SessionGraph.vue';
@@ -222,18 +219,15 @@ function templateSummary(t: WorkoutTemplate): string {
 
 const setsReps = (ex: Partial<WorkoutTemplateExercise>) => [ex.sets ? `${ex.sets}×` : '', ex.reps ?? ''].join('').trim();
 
+type Drawn = Pick<WorkoutTemplate, 'name' | 'kind' | 'distance' | 'duration' | 'notes' | 'target_pace'>;
+const asWorkout = (t: Drawn) => ({
+  id: 0, name: t.name, date: '', type: KIND_TO_TYPE[t.kind ?? 'gym'], isCompleted: 0, notes: t.notes ?? undefined,
+  distance: t.distance ?? undefined, duration: t.duration ?? undefined, targetPace: t.target_pace ?? undefined,
+}) as Workout;
 /** The session as the schedule will draw it. Paces only set how wide the blocks are, so typical ones will do. */
-function draw(t: Pick<WorkoutTemplate, 'name' | 'kind' | 'distance' | 'duration' | 'notes' | 'target_pace'>, exs: Partial<WorkoutTemplateExercise>[]): SessionPart[] {
-  const kind = t.kind ?? 'gym';
-  if (kind === 'gym') return gymGraph(exs.filter(e => e.exercise_name).map(e => ({ name: e.exercise_name!, sets: Math.min(20, Number(e.sets) || 1), reps: e.reps ?? '' })));
-  return sessionGraph({
-    id: 0, name: t.name, date: '', type: KIND_TO_TYPE[kind], isCompleted: 0, notes: t.notes ?? undefined,
-    distance: t.distance ?? undefined, duration: t.duration ?? undefined, targetPace: t.target_pace ?? undefined,
-  } as Workout, { easy: 360, work: 260 }) ?? [];
-}
-const drawings = computed(() => new Map(templates.value.map(t => [t.id, draw(t, exercisesByTemplate.value[t.id] ?? [])])));
-const partsFor = (t: WorkoutTemplate) => drawings.value.get(t.id) ?? [];
-const formParts = computed(() => draw(newTemplate.value, newTemplate.value.exercises));
+const draw = (t: Drawn): SessionPart[] => sessionGraph(asWorkout(t), { easy: 360, work: 260 }) ?? [];
+const shapes = computed(() => new Map(templates.value.map(t => [t.id, intervalShape(asWorkout(t))])));
+const formParts = computed(() => draw(newTemplate.value));
 
 async function loadTemplates() {
   try {
@@ -487,8 +481,7 @@ onMounted(async () => {
 
 .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; }
 .tpl-card { display: flex; flex-direction: column; min-width: 0; padding: 22px; border: 1px solid var(--card-edge); border-radius: 24px; background: var(--surface-color); }
-.tpl-draw { display: flex; align-items: flex-end; min-height: 84px; margin-bottom: 18px; }
-.tpl-draw > * { --h: 84px; width: 100%; }
+.tpl-draw { --h: 84px; margin-top: 18px; }
 .tpl-card h2 { margin: 0; font-size: 1.5rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1.1; overflow-wrap: anywhere; }
 .tpl-facts { margin: 7px 0 0; color: var(--text-secondary); font-size: 0.95rem; }
 .tpl-lifts { margin: 16px 0 0; padding: 0; list-style: none; font-size: 0.95rem; }

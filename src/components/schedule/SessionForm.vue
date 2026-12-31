@@ -9,8 +9,7 @@ import { BarbellOutline, BicycleOutline, FitnessOutline, WalkOutline } from '@vi
 import SessionGraph from '@/components/SessionGraph.vue'
 import { currentVdot } from '@/fitness'
 import type { Workout } from '@/types'
-import { sessionExercises } from '@/utils/gym'
-import { gymGraph, sessionGraph } from '@/utils/sessionGraph'
+import { sessionGraph } from '@/utils/sessionGraph'
 import { TARGET_ZONES, zoneOptionFor } from '@/utils/targetZones'
 import { paceMid, paceTable } from '@/utils/vdot'
 
@@ -40,7 +39,6 @@ const hint = computed(() => zoneOptionFor(session.value.targetPace)?.hint ?? nul
 const parts = computed(() => {
 	const s = session.value
 	const w = { ...s, id: 0, date: s.date ?? '', name: s.name ?? '', isCompleted: 0, distance: Number(s.distance) || undefined, duration: Number(s.duration) || undefined, notes: [props.planNotes, s.notes].filter(Boolean).join('\n') } as Workout
-	if (s.type === 'Gym') return gymGraph(sessionExercises(w).list)
 	const easy = currentVdot.value === null ? 360 : paceMid(paceTable(currentVdot.value).find(z => z.key === 'easy')!)
 	return sessionGraph(w, { easy, work: easy * 0.75 })
 })
@@ -79,12 +77,12 @@ function pick(type: string) {
 
 		<div class="form-group">
 			<label for="sf-notes">Notes and plan</label>
-			<textarea id="sf-notes" v-model="session.notes" placeholder="Warm-up 2 km, 5 x 1200 m with 90 s jog, cool-down 2 km" />
+			<textarea id="sf-notes" v-model="session.notes" :placeholder="session.type === 'Gym' ? 'Bench press 3x8, Row 3x10' : distance ? 'Warm-up 2 km, 5 x 1200 m with 90 s jog, cool-down 2 km' : 'Anything to remember'" />
 		</div>
 
-		<div class="draw">
-			<SessionGraph v-if="parts?.length" :key="`${session.type}-${parts.length}`" :parts="parts" :bare="session.type === 'Gym'" class="graph" />
-			<p v-else>{{ distance ? 'Add a distance, or write the plan above, and the session is drawn here. Try “5 x 1200 m with 90 s jog”.' : session.type === 'Gym' ? 'Pick a template, or list the exercises above, and the session is drawn here.' : 'Give it a name and a time.' }}</p>
+		<div v-if="distance" class="draw">
+			<SessionGraph v-if="parts?.length" :key="`${session.type}-${parts.length}`" :parts="parts" class="graph" />
+			<p v-else>Add a distance, or write the plan above, and the session is drawn here. Try “5 x 1200 m with 90 s jog”.</p>
 		</div>
 
 		<div v-if="session.type === 'Gym'" class="form-group">

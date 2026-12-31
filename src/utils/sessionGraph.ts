@@ -3,7 +3,7 @@
  * tall (effort). Read from the session's own notes; anything that can't be
  * read is left out rather than guessed.
  */
-import type { SessionExercise, Workout } from '@/types'
+import type { Workout } from '@/types'
 import { getWorkoutType, isDistanceSport, sessionPlan } from './workouts'
 import { matchZone, type ZoneKey } from './vdot'
 
@@ -146,20 +146,11 @@ function strides(text: string | null): SessionPart[] {
 	}]
 }
 
-/** One bar per set, a group per exercise. Fewer reps means a heavier set, so a taller bar. */
-export function gymGraph(list: SessionExercise[]): SessionPart[] {
-	return list.map((e, i) => {
-		const reps = e.reps.match(/\d+/g)?.map(Number) ?? []
-		const mid = reps.length ? (reps[0] + reps[reps.length - 1]) / 2 : 10
-		return {
-			key: `${i}-${e.name}`, label: e.name,
-			blocks: Array.from({ length: e.log?.length || e.sets }, (_, s): SessionBlock => {
-				const did = e.log?.[s]
-				return {
-					kind: 'work', size: 1, effort: Math.round(Math.min(100, Math.max(24, 128 - (did?.reps ?? mid) * 6))),
-					title: `${e.name}, set ${s + 1}: ${did ? `${did.kg} kg × ${did.reps}` : `${e.reps} reps`}`,
-				}
-			}),
-		}
-	})
+/** An interval session with its recoveries left out, so the reps stay thick in a small space. Null for anything else. */
+export function intervalShape(w: Workout): SessionPart[] | null {
+	// Paces only set how wide the blocks are, and at this size typical ones will do. A finished run keeps its shape.
+	const parts = sessionGraph({ ...w, isCompleted: 0 }, { easy: 360, work: 260 })
+	const reps = parts?.flatMap(p => p.blocks).filter(b => b.kind === 'work').length ?? 0
+	if (reps < 2 || reps > 8) return null
+	return parts!.map(p => ({ ...p, blocks: p.blocks.filter(b => b.kind === 'work' || b.kind === 'easy') })).filter(p => p.blocks.length)
 }

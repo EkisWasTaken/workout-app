@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Workout } from '@/types'
-import { amountMinutes, gymGraph, sessionGraph } from './sessionGraph'
+import { amountMinutes, intervalShape, sessionGraph } from './sessionGraph'
 
 const paces = { easy: 360, work: 240 }
 const run = (w: Partial<Workout>) => sessionGraph({ id: 1, date: '2026-12-31', name: 'Run', type: 'running', ...w }, paces)
@@ -71,11 +71,14 @@ describe('sessionGraph', () => {
 	})
 })
 
-describe('gymGraph', () => {
-	it('has a bar per set, taller for fewer reps, and uses the log when there is one', () => {
-		const g = gymGraph([{ name: 'Bench press', sets: 3, reps: '6-10' }, { name: 'Lateral raise', sets: 2, reps: '12-15', log: [{ kg: 10, reps: 12 }] }])
-		expect(g.map(p => p.blocks.length)).toEqual([3, 1])
-		expect(g[0].blocks[0].effort).toBeGreaterThan(g[1].blocks[0].effort)
-		expect(g[1].blocks[0].title).toContain('10 kg × 12')
+describe('intervalShape', () => {
+	const w = (x: Partial<Workout>) => intervalShape({ id: 1, date: '2026-12-31', name: 'Run', type: 'running', ...x })
+	it('keeps the reps and drops the recoveries', () => {
+		const g = w({ targetPace: 'Intervals', notes: 'Main set: 5x1200 m with 2:30 jog. Warm up 15 min easy + 4 strides, cool down 10 min easy.' })!
+		expect(g.flatMap(p => p.blocks).map(b => b.kind)).toEqual(['easy', 'work', 'work', 'work', 'work', 'work', 'easy'])
+	})
+	it('draws nothing for a steady run or a gym session', () => {
+		expect(w({ distance: 17, targetPace: 'Easy' })).toBeNull()
+		expect(w({ type: 'Gym', name: 'Push', notes: 'Bench press 3x8' })).toBeNull()
 	})
 })

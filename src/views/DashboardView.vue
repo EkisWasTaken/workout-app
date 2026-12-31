@@ -173,7 +173,7 @@
                   <div v-if="resultsFor(w).length" class="wv-results">
                     <span v-for="r in resultsFor(w)" :key="r.text" class="wv-result" :class="{ warn: r.warn }">{{ r.text }}</span>
                   </div>
-                  <GymExerciseList v-if="getWorkoutType(w) === 'gym'" :workout="w" :history="workouts" compact />
+                  <GymExerciseList v-if="getWorkoutType(w) === 'gym'" :workout="w" :history="workouts" />
                   <SessionPlan :workout="w" :gym="getWorkoutType(w) === 'gym'" :pace="sessionPaceFor(w)?.value" compact />
                 </div>
               </div>
@@ -603,6 +603,7 @@ import { db, LOG_SAVED_AS_NOTES } from '@/db';
 import GymExerciseList from '@/components/gym/GymExerciseList.vue';
 import SessionPlan from '@/components/SessionPlan.vue';
 import SessionShape from '@/components/SessionShape.vue';
+import { intervalShape } from '@/utils/sessionGraph';
 import GymLogger from '@/components/gym/GymLogger.vue';
 import { useGymTemplates } from '@/gymTemplates';
 import { cleanLog, totalLoad, weeklySets, WEEKLY_SET_TARGETS, type Muscle } from '@/utils/gym';
@@ -1654,9 +1655,9 @@ function openWeekFor(date: Date) {
 /**
  * The trailing figure on a month chip. One token only — the cell is 19px tall
  * and the name needs the room; the week view carries pace, split and notes.
- */
+/** Only interval sessions are drawn in the month; steady runs and gym days are a line of text. */
 /** Runs and rides are drawn in the month; a gym day looks much like the next, so it stays a line. */
-const hasShape = (w: Workout) => isDistanceSport(getWorkoutType(w));
+const hasShape = (w: Workout) => intervalShape(w) !== null;
 
 function chipMeta(workout: Workout): string {
   const type = getWorkoutType(workout);

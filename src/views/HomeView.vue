@@ -753,7 +753,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 				</template>
 
 				<div v-else class="day-grid" :class="{ two: daySessions.length > 1 }">
-					<article v-for="(w, i) in daySessions" :key="w.id" class="ses" :class="{ lead: i === 0, panel: i > 0 }" :style="{ '--tag-color': sportColor(w) }">
+					<article v-for="(w, i) in daySessions" :key="w.id" class="ses" :class="{ lead: i === 0, panel: i > 0, slim: i > 0 && w.isCompleted === 1 && sportOf(w) !== 'gym' }" :style="{ '--tag-color': sportColor(w) }">
 						<component :is="i === 0 ? 'h1' : 'h2'" :id="i === 0 ? 'day-title' : undefined" class="ses-name">
 							<router-link :to="`/workout/${w.id}`">{{ title(w) }}</router-link>
 						</component>
@@ -766,7 +766,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 							<span v-if="w.isCompleted === 1 && w.totalWeightLifted">{{ w.totalWeightLifted.toLocaleString() }} kg lifted</span>
 						</p>
 						<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" />
-						<SessionPlan :workout="w" :gym="sportOf(w) === 'gym'" :pace="todayPace(w)?.value" />
+						<SessionPlan v-if="i === 0 || w.isCompleted !== 1" :workout="w" :gym="sportOf(w) === 'gym'" :pace="todayPace(w)?.value" />
 					<form
 						v-if="loadFormId === w.id"
 						class="ts-load"
@@ -845,7 +845,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 
 				<div v-if="nextUp && (todayState !== 'sessions' || todayAllDone)" class="next-up panel" :style="{ '--tag-color': sportColor(nextUp.w) }">
 					<h2>{{ nextUp.when }}: <router-link :to="`/workout/${nextUp.w.id}`">{{ title(nextUp.w) }}</router-link></h2>
-					<GymExerciseList v-if="sportOf(nextUp.w) === 'gym'" :workout="nextUp.w" :history="workouts" compact />
+					<GymExerciseList v-if="sportOf(nextUp.w) === 'gym'" :workout="nextUp.w" :history="workouts" />
 					<SessionPlan v-else :workout="nextUp.w" :pace="todayPace(nextUp.w)?.value" compact />
 				</div>
 				<input
@@ -1072,7 +1072,7 @@ a.ob-label:hover { text-decoration: underline; }
 }
 
 /* Today: the session is the page. It sits straight on the ground, no card. */
-.day { padding: clamp(14px, 4vw, 44px) 0 30px; }
+.day { padding: clamp(8px, 1.6vw, 20px) 0 20px; }
 .day-when { margin: 0; font-size: clamp(0.95rem, 1.2vw, 1.05rem); font-weight: 600; color: var(--text-secondary); }
 .ses-name { font-weight: 800; font-stretch: 114%; letter-spacing: -0.05em; line-height: 1; text-wrap: balance; }
 .ses-name a { color: inherit; }
@@ -1080,7 +1080,13 @@ a.ob-label:hover { text-decoration: underline; }
 h1.ses-name { margin: 8px 0 12px; font-size: clamp(2.5rem, 6.2vw, 4.9rem); }
 h2.ses-name { font-size: 1.7rem; letter-spacing: -0.04em; margin-bottom: 8px; }
 .day-sub { margin: 0; font-size: 1.1rem; color: var(--text-secondary); }
-.day-grid.two { display: grid; gap: 24px 36px; align-items: start; }
+.day-grid.two { display: flex; flex-wrap: wrap; gap: 14px; }
+.day-grid.two .ses { flex: 1 1 340px; min-width: 0; box-sizing: border-box; }
+.day-grid.two .lead { flex-basis: 100%; margin-bottom: 6px; }
+/* Finished and nothing left to read: one line, after what is still to do. */
+.day-grid.two .slim { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 14px 12px 22px; }
+.slim .ses-name { margin: 0; font-size: 1.25rem; }
+.slim .acts { margin: 0 0 0 auto; }
 .ses-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .ses-zone { cursor: help; }
 .ses-done { display: inline-flex; align-items: center; gap: 6px; color: var(--success-color); }
@@ -1090,9 +1096,7 @@ h2.ses-name { font-size: 1.7rem; letter-spacing: -0.04em; margin-bottom: 8px; }
 .next-up h2 { font-size: 1.1rem; }
 .next-up h2 a { color: inherit; }
 @media (min-width: 1000px) {
-	.day-grid.two { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
-	.day-grid.two .lead { grid-row: 1 / span 9; }
-	.lead :deep(.sg) { --h: 230px; --gap: 5px; }
+	.lead :deep(.sg) { --h: 200px; --gap: 5px; }
 }
 .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; box-sizing: border-box; border: 0; border-radius: 23px; background: var(--surface-elevated); color: var(--text-color); font: 650 0.95rem var(--font-family); cursor: pointer; }

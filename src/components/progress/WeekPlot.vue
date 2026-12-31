@@ -1,12 +1,14 @@
 <script setup lang="ts">
-/** The next seven days, each with its sessions drawn small. A day opens its session. */
+/** The next seven days, a block per session as tall as it is long. A day opens its session. */
 import { computed } from 'vue'
 import { addDays, format } from 'date-fns'
-import SessionShape from '@/components/SessionShape.vue'
 import { kmOf, sportOf, today, workouts } from '@/stats'
-import { getSportColor } from '@/utils/workouts'
+import type { Workout } from '@/types'
 
 defineProps<{ w: number; h: number }>()
+
+/** Minutes, or a guess from the distance when no time is planned. */
+const minutes = (w: Workout) => w.duration || (kmOf(w) ?? w.distance ?? 0) * (sportOf(w) === 'bike' ? 2.2 : 6) || 45
 
 const days = computed(() => Array.from({ length: 7 }, (_, i) => {
 	const d = addDays(today.value, i), date = format(d, 'yyyy-MM-dd')
@@ -17,6 +19,7 @@ const days = computed(() => Array.from({ length: 7 }, (_, i) => {
 		name: list.map(w => w.name).join(' and ') || 'Rest', km: km ? `${Math.round(km)} km` : '',
 	}
 }))
+const most = computed(() => Math.max(60, ...days.value.map(d => d.list.reduce((s, w) => s + minutes(w), 0))))
 </script>
 
 <template>
@@ -25,7 +28,7 @@ const days = computed(() => Array.from({ length: 7 }, (_, i) => {
 			<router-link :to="d.list[0] ? { name: 'WorkoutDetail', params: { id: d.list[0].id } } : { name: 'Schedule' }" class="day" :class="{ now: d.now, rest: !d.list.length }">
 				<span class="name">{{ d.day }}</span>
 				<span class="shapes" aria-hidden="true">
-					<SessionShape v-for="w in d.list.slice(0, 2)" :key="w.id" :workout="w" class="one" :style="{ '--tag-color': getSportColor(sportOf(w)) }" />
+					<i v-for="w in d.list" :key="w.id" :style="{ height: `${(minutes(w) / most) * 100}%`, '--c': `var(--color-${sportOf(w)}-primary)` }" />
 				</span>
 				<span class="what">{{ d.name }}</span>
 				<span class="km">{{ d.done ? 'Done' : d.km }}</span>
@@ -42,8 +45,8 @@ li { min-width: 0; scroll-snap-align: start; }
 .now { background: var(--surface-2); }
 .name { font-size: 1.05rem; font-weight: 750; color: var(--text-color); }
 /* The blocks stand on one line across the week. */
-.shapes { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 8px; border-bottom: 2px solid var(--border-strong); padding-bottom: 3px; }
-.shapes .one { flex: 1; min-width: 0; --h: 62px; }
+.shapes { flex: 1; min-height: 0; display: flex; flex-direction: column-reverse; gap: 3px; border-bottom: 2px solid var(--border-strong); padding-bottom: 3px; }
+.shapes i { flex: none; min-height: 8px; box-sizing: border-box; border-radius: 8px; background: var(--c); }
 .what { color: var(--text-color); font-weight: 700; line-height: 1.25; min-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rest .what { color: var(--text-muted); font-weight: 600; }
 .km { min-height: 1.3em; }
