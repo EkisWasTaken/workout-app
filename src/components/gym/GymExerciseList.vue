@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** A gym session as its exercises: what to do, what you did last time, what to try now. */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useGymTemplates } from '@/gymTemplates'
 import { lastPerformance, muscleOf, sessionExercises, suggestLoad } from '@/utils/gym'
 import type { LoggedSet, Workout } from '@/types'
@@ -9,6 +9,8 @@ const props = defineProps<{
 	workout: Workout
 	/** All sessions, for "last time". */
 	history: Workout[]
+	/** Today's card: what to lift now, the first few exercises, the rest one tap away. */
+	brief?: boolean
 }>()
 
 const { templates, rows } = useGymTemplates()
@@ -28,6 +30,12 @@ const items = computed(() => session.value.list.map(e => {
 	}
 }))
 
+const BRIEF = 5
+const all = ref(false)
+/** Never folds away a single exercise: the button would take the same room. */
+const folded = computed(() => !!props.brief && !all.value && items.value.length > BRIEF + 1)
+const shown = computed(() => (folded.value ? items.value.slice(0, BRIEF) : items.value))
+
 const totalSets = computed(() => items.value.reduce((n, e) => n + (e.log?.length || e.sets), 0))
 
 const SOURCE_NOTE = { logged: null, planned: null, template: 'From your template', program: 'From the built-in program' } as const
@@ -41,18 +49,19 @@ const note = computed(() => (session.value.source ? SOURCE_NOTE[session.value.so
 			<span v-if="note" class="gx-source">{{ note }}</span>
 		</div>
 		<ol class="gx-list">
-			<li v-for="(e, i) in items" :key="i + e.name" class="gx-row">
+			<li v-for="(e, i) in shown" :key="i + e.name" class="gx-row">
 				<span class="gx-name">
 					{{ e.name }}
-					<span v-if="e.muscle" class="gx-muscle">{{ e.muscle }}</span>
+					<span v-if="e.muscle && !brief" class="gx-muscle">{{ e.muscle }}</span>
 				</span>
 				<span class="gx-rx mono">{{ e.sets }}×{{ e.reps }}</span>
 				<span v-if="e.done" class="gx-sub gx-done mono">{{ e.done }}</span>
 				<span v-else-if="e.last" class="gx-sub">
-					Last <span class="mono">{{ e.last }}</span>, now <strong>{{ e.next }}</strong>
+					<template v-if="!brief">Last <span class="mono">{{ e.last }}</span>, now </template><strong>{{ e.next }}</strong>
 				</span>
 			</li>
 		</ol>
+		<button v-if="folded" type="button" class="gx-more" @click="all = true">Show all {{ items.length }}</button>
 	</div>
 </template>
 
@@ -66,5 +75,7 @@ const note = computed(() => (session.value.source ? SOURCE_NOTE[session.value.so
 .gx-rx { font-size: 0.95rem; font-weight: 700; color: var(--text-color); white-space: nowrap; }
 .gx-sub { grid-column: 1 / -1; font-size: 0.85rem; color: var(--text-muted); }
 .gx-sub strong { color: var(--primary-color); font-weight: 600; }
+.gx-more { min-height: 40px; padding: 0; border: 0; background: none; color: var(--primary-color); font: 650 0.9rem var(--font-family); cursor: pointer; }
+.gx-more:hover { text-decoration: underline; }
 .gx-done { color: var(--text-secondary); }
 </style>

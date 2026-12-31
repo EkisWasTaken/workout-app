@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import type { Workout } from '@/types'
 
 export type SportType = 'gym' | 'running' | 'bike' | 'rest' | 'other'
@@ -60,8 +61,11 @@ export function canonicalWorkoutType(workout: Workout): string {
  * after writing new colors to the document.
  */
 const colorCache = new Map<string, string>()
+/** Read by every lookup, so whatever drew with a colour redraws when the theme changes. */
+const paletteVersion = ref(0)
 
 export function cssColor(name: string, fallback: string): string {
+	void paletteVersion.value
 	const hit = colorCache.get(name)
 	if (hit !== undefined) return hit
 
@@ -76,6 +80,7 @@ export function getSportColor(type: SportType): string {
 
 export function clearSportColorCache(): void {
 	colorCache.clear()
+	paletteVersion.value++
 }
 
 /**

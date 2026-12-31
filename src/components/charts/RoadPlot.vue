@@ -41,7 +41,12 @@ const g = computed(() => {
 const mid = (c: { x: number }) => c.x + g.value.bw / 2
 const labels = computed(() => {
 	const { cols, nowCol, raceCol } = g.value, on = at.value === null ? null : cols[at.value]
-	const place = (c: typeof cols[number], text: string, pad = 34) => ({ key: c.i, x: Math.max(pad, Math.min(props.w - pad, mid(c))), y: c.y - (c.effort ? 20 : 9), text })
+	const place = (c: typeof cols[number], text: string, pad = 34) => {
+		const x = Math.max(pad, Math.min(props.w - pad, mid(c)))
+		// Clear of every step and dot the text reaches over, not only its own.
+		const under = cols.filter(k => k.kind !== 'race' && Math.abs(mid(k) - x) < 28 + g.value.bw / 2)
+		return { key: c.i, x, y: Math.min(...under.map(k => k.y - (k.effort ? 20 : 9))), text }
+	}
 	if (on && on.kind !== 'race') return [place(on, props.fmt(on.fit))]
 	const out = nowCol.kind === 'race' ? [] : [place(nowCol, props.fmt(props.now.y))]
 	// The start is only named when there is room for it beside today.

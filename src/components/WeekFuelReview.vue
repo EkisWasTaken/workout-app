@@ -14,6 +14,7 @@ import { computed } from 'vue'
 import { format, parseISO } from 'date-fns'
 import type { FuelTrend, FuelWeekReview } from '@/utils/fuelReview'
 import { diaryGap } from '@/utils/meals'
+import HowItWorks from '@/components/stats/HowItWorks.vue'
 
 const props = withDefaults(defineProps<{
 	review: FuelWeekReview | null
@@ -24,6 +25,8 @@ const props = withDefaults(defineProps<{
 	title?: string
 	/** What the food diary recorded that week: average over the days that have entries. */
 	logged?: { perDay: number; days: number } | null
+	/** Today's card: the explanation folds away once the headline has the answer. */
+	brief?: boolean
 }>(), {
 	trend: null,
 	blocked: null,
@@ -175,11 +178,13 @@ const showTrend = computed(() => !!props.trend && props.trend.measured > 0)
 				</div>
 			</dl>
 
+			<component :is="brief && implied !== null ? HowItWorks : 'div'" v-bind="brief && implied !== null ? { title: 'What it means' } : {}" class="wfr-why">
 			<p class="wfr-msg">{{ review.message }}</p>
 
 			<p v-if="showTrend" class="wfr-trend" :class="trend!.verdict">
 				<strong>Over {{ trend!.measured }} weeks:</strong> {{ trend!.message }}
 			</p>
+			</component>
 		</template>
 	</div>
 </template>
@@ -224,11 +229,12 @@ const showTrend = computed(() => !!props.trend && props.trend.measured > 0)
 .wfr-facts dd { margin: 0; font-size: 0.86rem; color: var(--text-secondary); }
 .wfr-facts strong { color: var(--text-color); font-weight: 600; }
 
+.wfr-why { margin: 0; }
 .wfr-gap { margin: 0; font-size: 0.86rem; line-height: 1.55; color: var(--text-secondary); max-width: 68ch; }
 .wfr-gap strong { color: var(--text-color); font-weight: 600; }
 .wfr-msg { margin: 0; font-size: 0.88rem; line-height: 1.55; color: var(--text-secondary); max-width: 68ch; }
 .wfr-trend {
-	margin: 0; font-size: 0.86rem; line-height: 1.55; max-width: 68ch;
+	margin: 14px 0 0; font-size: 0.86rem; line-height: 1.55; max-width: 68ch;
 	padding: 2px 0 2px 12px; border-left: 2px solid var(--border-strong); color: var(--text-secondary);
 }
 .wfr-trend strong { color: var(--text-color); font-weight: 600; }

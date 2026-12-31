@@ -201,7 +201,7 @@ function resetScroll() {
 .avatar { font-size: 0.86rem; font-weight: 750; }
 
 .pop { border-radius: var(--radius); background: var(--surface-elevated); border: 1px solid var(--border-color); box-shadow: var(--shadow-pop); }
-.theme-pop { width: min(370px, calc(100vw - 40px)); box-sizing: border-box; padding: 14px; }
+.theme-pop { width: min(370px, calc(100vw - 90px)); max-height: calc(100dvh - 90px); overflow-y: auto; box-sizing: border-box; padding: 14px; }
 .add-pop { display: grid; padding: 8px; }
 .add-pop a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 20px 0 14px; border-radius: 13px; font-weight: 600; color: var(--text-color); }
 .add-pop a:hover { background: var(--surface-hover); }

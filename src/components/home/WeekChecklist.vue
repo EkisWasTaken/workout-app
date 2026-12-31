@@ -88,11 +88,12 @@ const action = (w: Workout) => w.isCompleted === 1 ? `Untick ${w.name}`
 
 /* Too narrow for seven columns: the days run down the page. */
 @container (max-width: 860px) {
-	.wc { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+	.wc { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+	.wc-list { gap: 5px; }
 	.wc-day { display: grid; grid-template-columns: 56px minmax(0, 1fr); }
-	.wc-date { margin: 0; padding-top: 14px; }
-	.wc-none { padding: 12px 0; }
-	.wc-row { grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; column-gap: 10px; min-height: 48px; padding: 2px 2px 2px 14px; }
+	.wc-date { margin: 0; padding-top: 12px; }
+	.wc-none { padding: 11px 0; }
+	.wc-row { grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; column-gap: 10px; min-height: 44px; padding: 0 0 0 12px; border-width: 1px; }
 	.wc-name { display: block; white-space: nowrap; text-overflow: ellipsis; }
 	.wc-detail { grid-column: 2; margin: 0; }
 	.wc-check { grid-column: 3; grid-row: 1; width: 44px; }

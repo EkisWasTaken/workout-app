@@ -11,7 +11,7 @@
  *   warning     nothing decorative uses them.
  *   sport       one hue per sport, the same on every chart and label.
  *
- * Every text colour clears WCAG AA on --surface-color in all three themes.
+ * Every text colour clears WCAG AA on --surface-color in every theme.
  */
 
 @import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap');

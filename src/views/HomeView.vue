@@ -40,12 +40,12 @@ const GoalClimb = defineAsyncComponent(() => import('@/components/home/GoalClimb
 import { checkOffUpdate } from '@/utils/home'
 import { weeklySets } from '@/utils/gym'
 import { useGymTemplates } from '@/gymTemplates'
-import SectionHead from '@/components/stats/SectionHead.vue'
 import Skeleton from '@/components/Skeleton.vue'
 import CountUp from '@/components/stats/CountUp.vue'
 import { db } from '@/db'
 import { auth } from '@/auth'
 import { refreshFitness, currentVdot } from '@/fitness'
+import { nowVdot } from '@/goalEstimate'
 import { hydrateSettings, settings, targetForDate, distanceGoals, easyHrCap } from '@/settings'
 import { getSportColor, isDistanceSport, SPORT_LABELS, SPORT_TYPES, type SportType } from '@/utils/workouts'
 import GymExerciseList from '@/components/gym/GymExerciseList.vue'
@@ -733,11 +733,10 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			<div v-if="!loaded" role="status" aria-label="Loading today">
 				<section class="day">
 					<Skeleton width="210px" height="1rem" />
-					<Skeleton width="min(520px, 80%)" height="4rem" style="margin: 14px 0" />
-					<Skeleton height="190px" radius="var(--radius)" :delay="100" />
+					<Skeleton height="330px" radius="var(--radius)" :delay="100" style="margin-top: 12px" />
 				</section>
 				<Skeleton height="230px" radius="var(--radius)" :delay="180" style="margin-bottom: 16px" />
-				<div class="sk-tiles"><Skeleton v-for="i in 4" :key="i" height="118px" radius="var(--radius)" :delay="i * 80" /></div>
+				<div class="sk-tiles"><Skeleton v-for="i in 4" :key="i" height="104px" radius="var(--radius)" :delay="i * 80" /></div>
 			</div>
 
 			<div v-else class="today-content">
@@ -753,7 +752,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 				</template>
 
 				<div v-else class="day-grid" :class="{ two: daySessions.length > 1 }">
-					<article v-for="(w, i) in daySessions" :key="w.id" class="ses" :class="{ lead: i === 0, panel: i > 0, slim: i > 0 && w.isCompleted === 1 && sportOf(w) !== 'gym' }" :style="{ '--tag-color': sportColor(w) }">
+					<article v-for="(w, i) in daySessions" :key="w.id" class="ses panel" :class="{ lead: i === 0, slim: i > 0 && w.isCompleted === 1 && sportOf(w) !== 'gym' }" :style="{ '--tag-color': sportColor(w) }">
 						<component :is="i === 0 ? 'h1' : 'h2'" :id="i === 0 ? 'day-title' : undefined" class="ses-name">
 							<router-link :to="`/workout/${w.id}`">{{ title(w) }}</router-link>
 						</component>
@@ -765,7 +764,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 							<span v-if="w.gymType && w.gymType !== w.name">{{ w.gymType }}</span>
 							<span v-if="w.isCompleted === 1 && w.totalWeightLifted">{{ w.totalWeightLifted.toLocaleString() }} kg lifted</span>
 						</p>
-						<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" />
+						<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" brief />
 						<SessionPlan v-if="i === 0 || w.isCompleted !== 1" :workout="w" :gym="sportOf(w) === 'gym'" :pace="todayPace(w)?.value" />
 					<form
 						v-if="loadFormId === w.id"
@@ -845,7 +844,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 
 				<div v-if="nextUp && (todayState !== 'sessions' || todayAllDone)" class="next-up panel" :style="{ '--tag-color': sportColor(nextUp.w) }">
 					<h2>{{ nextUp.when }}: <router-link :to="`/workout/${nextUp.w.id}`">{{ title(nextUp.w) }}</router-link></h2>
-					<GymExerciseList v-if="sportOf(nextUp.w) === 'gym'" :workout="nextUp.w" :history="workouts" />
+					<GymExerciseList v-if="sportOf(nextUp.w) === 'gym'" :workout="nextUp.w" :history="workouts" brief />
 					<SessionPlan v-else :workout="nextUp.w" :pace="todayPace(nextUp.w)?.value" compact />
 				</div>
 				<input
@@ -874,10 +873,62 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			<!-- A new account has nothing but a lone "0 of 0". -->
 			<WeekTiles v-if="weekTiles.length > 1" :tiles="weekTiles" />
 
-			<!-- The season: where you are now against the race it is all for. -->
-			<GoalClimb :today="todayStr" />
+			<div v-if="ramp.verdict === 'sharp'" class="stat-banner warn">
+				<n-icon :component="WarningOutline" />
+				<span>{{ ramp.message }}</span>
+			</div>
 
-			<div class="board">
+			<!-- The season on the left: where you are now against the race it is all for. Eating on the right. -->
+			<div class="board season">
+			<div class="board-stack">
+			<GoalClimb :today="todayStr" />
+			<!-- Only when the next race isn't the goal: the goal has its own graph. -->
+			<section v-if="nextRace && !raceIsGoal" class="hero" :class="{ urgent: nextRaceDays !== null && nextRaceDays <= 14 }">
+				<div>
+					<span class="hero-kicker"><n-icon :component="FlagOutline" /> Next race</span>
+					<h2 class="hero-race">{{ nextRace.name }}</h2>
+					<p class="hero-sub">{{ formatRaceDate(nextRace.date) }}<template v-if="goalRaceSecs !== null">, goal {{ fmtTime(goalRaceSecs) }}</template></p>
+				</div>
+				<div class="hero-count">
+					<span class="hero-days mono"><CountUp :value="nextRaceDays ?? ''" /></span>
+					<span class="hero-days-lbl">days to go</span>
+				</div>
+			</section>
+			<RacePlanCard
+				v-if="nextRace?.distance_km && nextRaceDays !== null"
+				:race="nextRace"
+				:current-vdot="nowVdot"
+				:days-out="nextRaceDays"
+			/>
+			<section v-if="completed.length" class="panel stat-card">
+				<div class="panel-head"><h2>Consistency</h2><span class="week-count">last 12 months</span></div>
+				<div class="heatmap-wrap" ref="heatmapWrap">
+					<div class="heatmap">
+						<div class="hm-days">
+							<span></span>
+							<span v-for="(d, i) in ['M', 'T', 'W', 'T', 'F', 'S', 'S']" :key="i">{{ d }}</span>
+						</div>
+						<div class="hm-weeks">
+							<div v-for="(week, wi) in heatmapWeeks" :key="wi" class="hm-col">
+								<span class="hm-month">{{ week.monthLabel }}</span>
+								<div
+									v-for="(day, di) in week.days"
+									:key="di"
+									class="hm-cell"
+									:style="{ background: heatColor(day) }"
+									:title="heatTitle(day)"
+								></div>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="hm-legend">
+					<span v-for="sp in heatSports" :key="sp"><i :style="{ background: `var(--color-${sp}-primary)` }"></i>{{ SPORT_LABELS[sp] }}</span>
+					<span class="hm-streak">{{ weekStreak }}-week streak</span>
+				</div>
+			</section>
+
+			</div>
 			<div class="board-stack">
 			<section class="panel today-card">
 				<div class="panel-head"><h2>Food today</h2><router-link to="/food" class="text-link">Open diary</router-link></div>
@@ -897,87 +948,28 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 					:blocked="fuel.blocked.value"
 					:logged="loggedLastWeek"
 					title="Last week"
+					brief
 				/>
 			</section>
-			</div>
-
-			<div v-if="nextRace" class="board-stack">
-			<!-- Only when the next race isn't the goal: the goal has its own graph above. -->
-			<section v-if="!raceIsGoal" class="hero" :class="{ urgent: nextRaceDays !== null && nextRaceDays <= 14 }">
-				<div>
-					<span class="hero-kicker"><n-icon :component="FlagOutline" /> Next race</span>
-					<h2 class="hero-race">{{ nextRace.name }}</h2>
-					<p class="hero-sub">{{ formatRaceDate(nextRace.date) }}<template v-if="goalRaceSecs !== null">, goal {{ fmtTime(goalRaceSecs) }}</template></p>
-				</div>
-				<div class="hero-count">
-					<span class="hero-days mono"><CountUp :value="nextRaceDays ?? ''" /></span>
-					<span class="hero-days-lbl">days to go</span>
-				</div>
+			<section v-if="completed.length" class="panel recent-panel">
+				<div class="panel-head"><h2>Recent sessions</h2></div>
+					<router-link
+						v-for="w in recentActivities"
+						:key="w.id"
+						:to="`/workout/${w.id}`"
+						class="recent-row"
+					>
+						<span class="recent-dot" :style="{ background: sportColor(w) }"></span>
+						<span class="recent-name">{{ w.name }}</span>
+						<span class="recent-date">{{ format(parseISO(w.date), 'EEE d MMM') }}</span>
+						<n-icon class="recent-chev" :component="ChevronForwardOutline" />
+					</router-link>
 			</section>
-
-			<RacePlanCard
-				v-if="nextRace.distance_km && nextRaceDays !== null"
-				:race="nextRace"
-				:current-vdot="currentVdot"
-				:days-out="nextRaceDays"
-			/>
 			</div>
 			</div>
-
-			<div v-if="ramp.verdict === 'sharp'" class="stat-banner warn">
-				<n-icon :component="WarningOutline" />
-				<span>{{ ramp.message }}</span>
-			</div>
-
-			<template v-if="completed.length">
-				<SectionHead title="Consistency" note="every session, last 12 months" />
-				<section class="panel stat-card">
-					<div class="heatmap-wrap" ref="heatmapWrap">
-						<div class="heatmap">
-							<div class="hm-days">
-								<span></span>
-								<span v-for="(d, i) in ['M', 'T', 'W', 'T', 'F', 'S', 'S']" :key="i">{{ d }}</span>
-							</div>
-							<div class="hm-weeks">
-								<div v-for="(week, wi) in heatmapWeeks" :key="wi" class="hm-col">
-									<span class="hm-month">{{ week.monthLabel }}</span>
-									<div
-										v-for="(day, di) in week.days"
-										:key="di"
-										class="hm-cell"
-										:style="{ background: heatColor(day) }"
-										:title="heatTitle(day)"
-									></div>
-								</div>
-							</div>
-						</div>
-					</div>
-					<div class="hm-legend">
-						<span v-for="sp in heatSports" :key="sp"><i :style="{ background: `var(--color-${sp}-primary)` }"></i>{{ SPORT_LABELS[sp] }}</span>
-						<span class="hm-streak">{{ weekStreak }}-week streak</span>
-					</div>
-				</section>
-
-				<SectionHead title="Recent sessions" />
-				<section>
-					<div class="panel recent-panel">
-						<router-link
-							v-for="w in recentActivities"
-							:key="w.id"
-							:to="`/workout/${w.id}`"
-							class="recent-row"
-						>
-							<span class="recent-dot" :style="{ background: sportColor(w) }"></span>
-							<span class="recent-name">{{ w.name }}</span>
-							<span class="recent-date">{{ format(parseISO(w.date), 'EEE d MMM') }}</span>
-							<n-icon class="recent-chev" :component="ChevronForwardOutline" />
-						</router-link>
-					</div>
-				</section>
-			</template>
 
 			<EmptyState
-				v-else-if="loaded"
+				v-if="!completed.length"
 				:icon="WalkOutline"
 				title="Nothing completed yet"
 				body="Once you finish your first session, your consistency calendar and recent sessions appear here — and Progress starts tracking how you're doing."
@@ -1071,41 +1063,40 @@ a.ob-label:hover { text-decoration: underline; }
 	box-shadow: none;
 }
 
-/* Today: the session is the page. It sits straight on the ground, no card. */
-.day { padding: clamp(8px, 1.6vw, 20px) 0 20px; }
+/* Today: a card per session, side by side, so the day fits on the first screen. */
+.day { padding: clamp(0px, 0.8vw, 10px) 0 16px; }
 .day-when { margin: 0; font-size: clamp(0.95rem, 1.2vw, 1.05rem); font-weight: 600; color: var(--text-secondary); }
 .ses-name { font-weight: 800; font-stretch: 114%; letter-spacing: -0.05em; line-height: 1; text-wrap: balance; }
 .ses-name a { color: inherit; }
 .ses-name a:hover { color: var(--primary-color); }
-h1.ses-name { margin: 8px 0 12px; font-size: clamp(2.5rem, 6.2vw, 4.9rem); }
-h2.ses-name { font-size: 1.7rem; letter-spacing: -0.04em; margin-bottom: 8px; }
+h1.ses-name { margin: 8px 0 10px; font-size: clamp(1.9rem, 3.4vw, 2.7rem); }
+h1.ses-name:has(a), h2.ses-name { margin: 0 0 7px; font-size: 1.6rem; letter-spacing: -0.04em; }
 .day-sub { margin: 0; font-size: 1.1rem; color: var(--text-secondary); }
-.day-grid.two { display: flex; flex-wrap: wrap; gap: 14px; }
-.day-grid.two .ses { flex: 1 1 340px; min-width: 0; box-sizing: border-box; }
-.day-grid.two .lead { flex-basis: 100%; margin-bottom: 6px; }
+.day-grid { display: grid; gap: 14px; margin-top: 12px; }
+.day-grid .ses { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; }
+@media (min-width: 900px) { .day-grid.two { grid-template-columns: repeat(5, minmax(0, 1fr)); } .day-grid.two .lead { grid-column: span 3; } .day-grid.two .ses:not(.lead, .slim) { grid-column: span 2; } }
 /* Finished and nothing left to read: one line, after what is still to do. */
-.day-grid.two .slim { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 14px 12px 22px; }
-.slim .ses-name { margin: 0; font-size: 1.25rem; }
-.slim .acts { margin: 0 0 0 auto; }
-.ses-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ses.panel.slim { order: 1; grid-column: 1 / -1; flex-flow: row wrap; align-items: center; gap: 6px 18px; padding: 8px 10px 8px 20px; }
+.slim .ses-name.ses-name { margin: 0; font-size: 1.1rem; }
+.slim .acts { margin: 0 0 0 auto; padding: 0; }
+.ses-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .ses-zone { cursor: help; }
 .ses-done { display: inline-flex; align-items: center; gap: 6px; color: var(--success-color); }
-.ses.panel { padding: 20px 22px; }
-.ses .sp { margin-top: 18px; }
-.next-up { margin-top: 26px; padding: 18px 22px; }
+.ses.panel { padding: 18px 20px; }
+.ses .sp { margin-top: 12px; }
+.ses :deep(.sp-in) { gap: 12px; }
+.ses :deep(.sg) { --h: 112px; }
+.next-up { margin-top: 14px; padding: 16px 20px; }
 .next-up h2 { font-size: 1.1rem; }
 .next-up h2 a { color: inherit; }
-@media (min-width: 1000px) {
-	.lead :deep(.sg) { --h: 200px; --gap: 5px; }
-}
-.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 16px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; box-sizing: border-box; border: 0; border-radius: 23px; background: var(--surface-elevated); color: var(--text-color); font: 650 0.95rem var(--font-family); cursor: pointer; }
 .btn.main { background: var(--primary-fill); color: var(--on-primary); font-weight: 750; }
 .btn:hover { background: var(--surface-hover); }
 .btn.main:hover { background: var(--primary-fill-hover); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.55; cursor: default; }
-.ses.panel .btn { min-height: 42px; padding: 0 16px; font-size: 0.88rem; }
+.ses.panel .btn { min-height: 42px; padding: 0 16px; font-size: 0.9rem; }
 .ses.panel .btn:not(.main) { background: var(--surface-2); }
 .ts-load { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
 .ts-load-lbl { font-size: 0.86rem; font-weight: 600; color: var(--text-secondary); }
@@ -1118,9 +1109,13 @@ h2.ses-name { font-size: 1.7rem; letter-spacing: -0.04em; margin-bottom: 8px; }
 .ts-load-input:focus { outline: none; border-color: var(--primary-color); }
 .ts-load-unit { font-size: 0.86rem; color: var(--text-muted); margin-right: 4px; }
 .sk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.today-card { padding: 20px 22px; }
+.today-card { padding: 16px 20px; }
 .board { margin-bottom: 16px; }
-.board-stack > .hero { margin-bottom: 0; }
+.season, .season .board-stack { gap: 16px; }
+/* One column: what you eat today comes before the season. */
+@media (max-width: 1079px) { .season { grid-template-columns: minmax(0, 1fr); } .season .board-stack { display: contents; } .season .today-card { order: -1; } }
+@media (min-width: 1080px) { .season { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.season .board-stack > * { margin-bottom: 0; }
 .pr-banner { animation: pr-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 @keyframes pr-pop { from { transform: scale(0.96); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pr-banner { animation: none; } }
@@ -1152,11 +1147,11 @@ h2.ses-name { font-size: 1.7rem; letter-spacing: -0.04em; margin-bottom: 8px; }
 .pr-banner-chip { font-size: 0.79rem; font-weight: 600; color: var(--success-color); }
 
 /* This week */
-.week-panel, .review-panel { padding: 20px 22px; }
+.week-panel, .review-panel { padding: 16px 20px; }
 .week-panel { margin-bottom: 16px; }
 
 .wr-message {
-	margin: 14px 0 0;
+	margin: 10px 0 0;
 	font-size: 0.92rem;
 	line-height: 1.5;
 	color: var(--text-secondary);
@@ -1168,38 +1163,39 @@ h2.ses-name { font-size: 1.7rem; letter-spacing: -0.04em; margin-bottom: 8px; }
 .text-link:hover { text-decoration: underline; }
 
 /* Heatmap */
-.stat-card { padding: 14px 16px 16px; }
+.stat-card { padding: 16px 20px; }
 .heatmap-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 .heatmap { display: flex; gap: 4px; min-width: max-content; }
-.hm-days { display: flex; flex-direction: column; gap: 3px; padding-top: 15px; }
-.hm-days span { height: 11px; font-size: 0.58rem; color: var(--text-muted); line-height: 11px; }
-.hm-weeks { display: flex; gap: 3px; }
-.hm-col { display: flex; flex-direction: column; gap: 3px; }
+.hm-days { display: flex; flex-direction: column; gap: 2px; padding-top: 15px; }
+.hm-days span { height: 9px; font-size: 0.6rem; color: var(--text-muted); line-height: 9px; }
+.hm-weeks { display: flex; gap: 2px; }
+.hm-col { display: flex; flex-direction: column; gap: 2px; }
 .hm-month { height: 12px; font-size: 0.58rem; color: var(--text-muted); white-space: nowrap; }
-.hm-cell { width: 11px; height: 11px; border-radius: 2px; }
+.hm-cell { width: 9px; height: 9px; border-radius: 2px; }
 .hm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; font-size: 0.76rem; color: var(--text-secondary); }
 .hm-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .hm-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 .hm-streak { margin-left: auto; font-weight: 600; color: var(--warning-color); }
 
 /* Mix + recent */
-.recent-panel { padding: 6px 4px; }
+.recent-panel { padding: 16px 8px 8px; }
+.recent-panel .panel-head { margin: 0 12px 4px; }
 .recent-head { margin: 8px 12px 4px; font-size: 0.72rem; font-weight: 600; font-family: var(--font-family);  color: var(--text-muted); }
 .recent-row {
 	display: flex; align-items: center; gap: 10px;
-	padding: 9px 12px; border-radius: var(--radius-sm); text-decoration: none;
+	padding: 7px 12px; border-radius: var(--radius-sm); text-decoration: none;
 }
 .recent-row:hover { background: var(--surface-hover); }
 .recent-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .recent-name {
-	flex: 1; min-width: 0; font-size: 0.84rem; color: var(--text-color);
+	flex: 1; min-width: 0; font-size: 0.92rem; font-weight: 600; color: var(--text-color);
 	overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.recent-date { font-size: 0.74rem; color: var(--text-muted); white-space: nowrap; }
+.recent-date { font-size: 0.84rem; color: var(--text-muted); white-space: nowrap; }
 .recent-chev { color: var(--text-muted); flex-shrink: 0; }
 
 /* The real cards arrive with a short fade rather than a hard swap. */
 .today-content { animation: today-in 0.28s ease-out; }
 @keyframes today-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@media (max-width: 520px) { .today-card, .week-panel, .review-panel { padding: 16px; } }
+@media (max-width: 520px) { .today-card, .week-panel, .review-panel, .stat-card, .ses.panel:not(.slim) { padding: 16px; } .recent-row:nth-of-type(n + 4) { display: none; } }
 </style>

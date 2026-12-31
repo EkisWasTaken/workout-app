@@ -13,6 +13,7 @@ import {
 	racePlan, checkGoal, defaultSegmentM, raceWeekNote, fmtBand, fmtKm,
 	type RaceStrategy,
 } from '@/utils/racePlan'
+import HowItWorks from '@/components/stats/HowItWorks.vue'
 import { fmtPace, fmtTime, raceTimeOnCourse, MAX_VDOT_DISTANCE_M } from '@/utils/vdot'
 import type { RaceGoal } from '@/types'
 
@@ -99,6 +100,7 @@ const verdictClass = computed(() => {
 			</div>
 		</div>
 
+		<HowItWorks title="Split times">
 		<div class="rp-strategy">
 			<button
 				v-for="s in STRATEGIES"
@@ -134,6 +136,7 @@ const verdictClass = computed(() => {
 			</template>
 			<template v-else>the finish time is what matters.</template>
 		</p>
+		</HowItWorks>
 
 		<div v-if="note" class="rp-note">
 			<span class="rp-note-title"><n-icon :component="FlagOutline" /> {{ note.title }}</span>
@@ -163,7 +166,7 @@ const verdictClass = computed(() => {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
 	gap: 14px;
-	margin: 4px 0 18px;
+	margin: 4px 0 0;
 }
 .rp-key {
 	display: flex;
@@ -242,7 +245,10 @@ const verdictClass = computed(() => {
 }
 
 @media (max-width: 560px) {
-	.rp-keys { grid-template-columns: 1fr; }
+	.race-plan { padding: 16px; }
+	.rp-keys { gap: 8px; }
+	.rp-key { padding-left: 8px; }
+	.rp-val { font-size: 1.1rem; letter-spacing: -0.03em; }
 	.rp-row { grid-template-columns: 0.8fr 1fr 1fr 1fr; font-size: 0.8rem; padding: 7px 9px; }
 }
 </style>

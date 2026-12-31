@@ -22,7 +22,12 @@ import { motionOK } from './components/charts/motion'
 export const THEMES = [
 	{ value: 'dusk', label: 'Blue track', base: 'dark' },
 	{ value: 'ember', label: 'Red track', base: 'dark' },
+	{ value: 'night', label: 'Night run', base: 'dark' },
+	{ value: 'pine', label: 'Forest trail', base: 'dark' },
+	{ value: 'violet', label: 'Purple track', base: 'dark' },
 	{ value: 'daybreak', label: 'Daylight', base: 'light' },
+	{ value: 'sunrise', label: 'Sunrise', base: 'light' },
+	{ value: 'infield', label: 'Infield', base: 'light' },
 ] as const
 
 export type ThemeName = typeof THEMES[number]['value']

@@ -89,7 +89,7 @@ const trendNote = computed(() => {
 
 		<template v-if="nowSecs !== null && nowVdot !== null">
 			<ChartHead :value="head.value" :note="head.note" :trend="gap?.text" :tone="gap?.tone" />
-			<PlotBox :key="goal.key" v-slot="s" :height="300">
+			<PlotBox :key="goal.key" v-slot="s" :height="230">
 				<RoadPlot v-bind="s" :line="estimate" :now="{ x: at(today), y: nowVdot }" :race="{ x: at(goal.date), y: goal.neededVdot }"
 					:fmt="y => fmtTime(timeAt(y))" :goal-label="`Goal ${fmtTime(goal.goalTimeSecs)}`" :efforts="efforts" :races="races" @read="read = $event" />
 			</PlotBox>
@@ -133,7 +133,7 @@ const trendNote = computed(() => {
 .climb-goals { display: flex; gap: 6px; overflow-x: auto; margin: 14px 0 0; padding-bottom: 2px; scrollbar-width: none; }
 .climb-goals button { flex-shrink: 0; min-height: 36px; padding: 4px 14px; border-radius: 999px; border: 0; background: var(--surface-2); color: var(--text-secondary); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
 .climb-goals button.on { background: var(--text-color); color: var(--background-color); }
-.climb .ch { margin-top: 24px; }
+.climb .ch { margin-top: 16px; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px !important; font-size: 0.84rem; color: var(--text-secondary); }
 .key span { display: inline-flex; align-items: center; gap: 7px; }
 .key i { box-sizing: border-box; width: 12px; height: 16px; border-radius: 4px; }

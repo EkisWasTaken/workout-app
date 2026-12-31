@@ -1,7 +1,8 @@
-/* src/styles/themes.css — the brand's three grounds.
+/* src/styles/themes.css — the brand's grounds, five dark and three light.
  *
- * Blue track, Red track and Daylight. Each is one block of colour tokens; all
- * the shapes and type are shared (app.css). The selectors have no `html` in
+ * Each theme is one block of colour tokens over what its dark or light family
+ * shares; all the shapes and type are shared (app.css). theme.test.ts checks
+ * that every theme can be read. The selectors have no `html` in
  * front, so any element with a data-theme shows that theme: the picker's
  * previews are just that.
  *
@@ -13,7 +14,7 @@
  *   --graph-soft  the easy parts of a session are the sport's colour mixed into this
  */
 
-:root, [data-theme='dusk'], [data-theme='ember'] {
+:root, [data-theme='dusk'], [data-theme='ember'], [data-theme='night'], [data-theme='pine'], [data-theme='violet'] {
   --surface-2: rgba(255, 255, 255, 0.08);
   --surface-hover: rgba(255, 255, 255, 0.14);
   --border-color: rgba(255, 255, 255, 0.13);
@@ -54,7 +55,46 @@
   --track: #d2432c; --graph-soft: #6b3038;
 }
 
-[data-theme='daybreak'] {
+[data-theme='night'] {
+  --background-color: #000000;
+  --surface-color: #17171c; --card-background-color: #17171c; --surface-elevated: #232329;
+  --text-secondary: #dcdce4; --text-muted: #acacb8;
+  --primary-color: #ff8f45; --primary-fill: #ff8f45; --primary-fill-hover: #ffa668; --primary-strong: #ffa668; --on-primary: #240e00;
+  --primary-soft: rgba(255, 143, 69, 0.17); --glow-color: rgba(255, 143, 69, 0.3);
+  --color-running-primary: #3db5ff; --color-running-primary-rgb: 61, 181, 255; --color-running-soft: rgba(61, 181, 255, 0.2);
+  --color-gym-primary: #ff6b98; --color-gym-primary-rgb: 255, 107, 152; --color-gym-soft: rgba(255, 107, 152, 0.2);
+  --color-bike-primary: #f0c22e; --color-bike-primary-rgb: 240, 194, 46; --color-bike-soft: rgba(240, 194, 46, 0.2);
+  --track: #6a6a7a; --graph-soft: #2f3d4d;
+}
+
+[data-theme='pine'] {
+  --background-color: #04211b;
+  --surface-color: #0b332a; --card-background-color: #0b332a; --surface-elevated: #124438;
+  --text-secondary: #d2ebe0; --text-muted: #a3c9ba;
+  --primary-color: #c9f26b; --primary-fill: #c9f26b; --primary-fill-hover: #d8f78f; --primary-strong: #d8f78f; --on-primary: #1a2600;
+  --primary-soft: rgba(201, 242, 107, 0.16); --glow-color: rgba(201, 242, 107, 0.28);
+  --color-running-primary: #54c4ff; --color-running-primary-rgb: 84, 196, 255; --color-running-soft: rgba(84, 196, 255, 0.2);
+  --color-gym-primary: #ff8aa5; --color-gym-primary-rgb: 255, 138, 165; --color-gym-soft: rgba(255, 138, 165, 0.2);
+  --color-bike-primary: #f0b13c; --color-bike-primary-rgb: 240, 177, 60; --color-bike-soft: rgba(240, 177, 60, 0.2);
+  --meal-1: #effccb; --meal-2: #c9f26b; --meal-3: #8fbf3a; --meal-4: #5b8420;
+  --track: #22a37a; --graph-soft: #1f5c63;
+}
+
+[data-theme='violet'] {
+  --background-color: #170f35;
+  --surface-color: #251a4f; --card-background-color: #251a4f; --surface-elevated: #33256a;
+  --text-secondary: #e2dbfa; --text-muted: #bdb2e2;
+  --primary-color: #7df0d0; --primary-fill: #7df0d0; --primary-fill-hover: #a2f6df; --primary-strong: #a2f6df; --on-primary: #04261d;
+  --primary-soft: rgba(125, 240, 208, 0.16); --glow-color: rgba(125, 240, 208, 0.28);
+  --color-running-primary: #5cb8ff; --color-running-primary-rgb: 92, 184, 255; --color-running-soft: rgba(92, 184, 255, 0.2);
+  --color-gym-primary: #ff7dbd; --color-gym-primary-rgb: 255, 125, 189; --color-gym-soft: rgba(255, 125, 189, 0.2);
+  --color-bike-primary: #ffb648; --color-bike-primary-rgb: 255, 182, 72; --color-bike-soft: rgba(255, 182, 72, 0.2);
+  --meal-1: #d3fff1; --meal-2: #7df0d0; --meal-3: #35b595; --meal-4: #1f7f70;
+  --track: #8b5cff; --graph-soft: #43409a;
+}
+
+/* Daylight, and what the other light themes start from. */
+[data-theme='daybreak'], [data-theme='sunrise'], [data-theme='infield'] {
   --background-color: #e6eff8;
   --surface-color: #ffffff; --card-background-color: #ffffff; --surface-elevated: #ffffff;
   --surface-2: rgba(20, 50, 95, 0.07);
@@ -71,8 +111,8 @@
   --danger-color: #a81b1b; --danger-soft: rgba(168, 27, 27, 0.11);
   --pr-gold: #7f5a06;
   --meal-1: #f3bd8c; --meal-2: #d9792f; --meal-3: #a8410f; --meal-4: #5f2005; --meal-3-ink: #ffffff;
-  --color-running-primary: #1f74b8; --color-running-primary-rgb: 31, 116, 184; --color-running-soft: rgba(31, 116, 184, 0.14);
-  --color-gym-primary: #c23a78; --color-gym-primary-rgb: 194, 58, 120; --color-gym-soft: rgba(194, 58, 120, 0.13);
+  --color-running-primary: #1b6aa9; --color-running-primary-rgb: 27, 106, 169; --color-running-soft: rgba(27, 106, 169, 0.14);
+  --color-gym-primary: #b83270; --color-gym-primary-rgb: 184, 50, 112; --color-gym-soft: rgba(184, 50, 112, 0.13);
   --color-bike-primary: #a16a00; --color-bike-primary-rgb: 161, 106, 0; --color-bike-soft: rgba(161, 106, 0, 0.14);
   --color-rest-primary: #6d7f96; --color-rest-primary-rgb: 109, 127, 150; --color-rest-soft: rgba(109, 127, 150, 0.16);
   --color-other-primary: #5d6e86; --color-other-primary-rgb: 93, 110, 134; --color-other-soft: rgba(93, 110, 134, 0.14);
@@ -80,6 +120,33 @@
   --shadow-pop: 0 18px 50px rgba(30, 60, 100, 0.25);
   --track: #7fa0ff; --graph-soft: #b9cde3;
   color-scheme: light;
+}
+
+[data-theme='sunrise'] {
+  --background-color: #ffe6db;
+  --surface-2: rgba(120, 35, 45, 0.07); --surface-hover: rgba(120, 35, 45, 0.12);
+  --border-color: rgba(120, 35, 45, 0.15); --border-strong: rgba(120, 35, 45, 0.38); --border-subtle: rgba(120, 35, 45, 0.08); --card-edge: rgba(120, 35, 45, 0.08);
+  --text-color: #3a1220; --text-secondary: #653542; --text-muted: #7b4d59;
+  --primary-color: #bd2a4b; --primary-fill: #c93053; --primary-fill-hover: #d8466a; --primary-strong: #d8466a; --on-primary: #ffffff;
+  --primary-soft: rgba(201, 48, 83, 0.11); --glow-color: rgba(201, 48, 83, 0.22);
+  --color-running-primary: #1a69c4; --color-running-primary-rgb: 26, 105, 196; --color-running-soft: rgba(26, 105, 196, 0.14);
+  --color-gym-primary: #a8359c; --color-gym-primary-rgb: 168, 53, 156; --color-gym-soft: rgba(168, 53, 156, 0.13);
+  --meal-1: #f7b3bd; --meal-2: #e0687f; --meal-3: #bd2a4b; --meal-4: #6d1228;
+  --shadow-pop: 0 18px 50px rgba(110, 40, 40, 0.24);
+  --track: #ff8a66; --graph-soft: #c6cfea;
+}
+
+[data-theme='infield'] {
+  --background-color: #dcf0e2;
+  --surface-2: rgba(12, 70, 45, 0.07); --surface-hover: rgba(12, 70, 45, 0.12);
+  --border-color: rgba(12, 70, 45, 0.15); --border-strong: rgba(12, 70, 45, 0.38); --border-subtle: rgba(12, 70, 45, 0.08); --card-edge: rgba(12, 70, 45, 0.08);
+  --text-color: #0c2b1f; --text-secondary: #2b4f3f; --text-muted: #446656;
+  --primary-color: #0b6b45; --primary-fill: #0d774d; --primary-fill-hover: #138a5b; --primary-strong: #138a5b; --on-primary: #ffffff;
+  --primary-soft: rgba(13, 119, 77, 0.12); --glow-color: rgba(13, 119, 77, 0.22);
+  --color-running-primary: #1b62b0; --color-running-primary-rgb: 27, 98, 176; --color-running-soft: rgba(27, 98, 176, 0.14);
+  --meal-1: #a8dcbf; --meal-2: #4fb083; --meal-3: #0b6b45; --meal-4: #063c27;
+  --shadow-pop: 0 18px 50px rgba(20, 70, 45, 0.24);
+  --track: #35b57a; --graph-soft: #b7d3e0;
 }
 
 /* ── Changing theme ─────────────────────────────────────────────────────────
