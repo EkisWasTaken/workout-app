@@ -118,7 +118,7 @@ const TIPS = [
 
 <style scoped>
 .guide {
-	background: var(--surface-color);
+	background: var(--surface-color); box-shadow: var(--shadow-card);
 	border: 1px solid var(--border-color);
 	border-radius: var(--radius);
 	margin-bottom: 18px;

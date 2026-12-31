@@ -63,7 +63,7 @@ const kcal = (n: number) => Math.round(n).toLocaleString()
 					calorie target.
 				</template>
 			</p>
-			<router-link :to="blocked === 'weight' ? '/schedule' : '/profile'" class="fc-link">
+			<router-link :to="blocked === 'weight' ? '/schedule' : '/profile'" class="fc-link text-link">
 				{{ blocked === 'weight' ? 'Log weight' : 'Open profile' }}
 			</router-link>
 		</template>
@@ -83,7 +83,7 @@ const kcal = (n: number) => Math.round(n).toLocaleString()
 				{{ day.macros.fatG }}<abbr title="fat">F</abbr>
 			</span>
 			<span class="fc-strip-rest">burn ~{{ kcal(day.burnKcal) }}</span>
-			<router-link to="/food" class="fc-link fc-strip-log">Log food</router-link>
+			<router-link to="/food" class="fc-strip-log text-link">Log food</router-link>
 		</template>
 
 		<template v-else-if="day">
@@ -151,8 +151,7 @@ const kcal = (n: number) => Math.round(n).toLocaleString()
 .fc-def.surplus { color: var(--success-color); }
 
 .fc-blocked { margin: 2px 0 0; font-size: 0.8rem; line-height: 1.5; color: var(--text-secondary); }
-.fc-link { font-size: 0.8rem; color: var(--primary-color); text-decoration: none; }
-.fc-link:hover { text-decoration: underline; }
+.fc-link { align-self: flex-start; }
 
 /* A rule, not a card: no fill, no accent edge, just a line of numbers under
    whatever it belongs to. */

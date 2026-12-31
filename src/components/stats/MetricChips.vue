@@ -41,7 +41,7 @@ const change = (m: Metric) => {
 
 <style scoped>
 /* One panel divided by space, not a row of boxes. */
-.nums { list-style: none; margin: 0; padding: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 26px 32px; border-radius: var(--radius); background: var(--surface-color); }
+.nums { list-style: none; margin: 0; padding: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 26px 32px; border-radius: var(--radius); background: var(--surface-color); box-shadow: var(--shadow-card); }
 .nums li { display: flex; flex-direction: column; min-width: 0; }
 .label { font-size: 0.88rem; color: var(--text-secondary); }
 .value { margin-top: 5px; font-size: 1.95rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 1.05; }

@@ -15,10 +15,11 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useResizeObserver } from '@vueuse/core'
+import type { Component } from 'vue'
 import { NIcon, useMessage } from 'naive-ui'
 import {
-	CheckmarkCircle, ChevronForwardOutline, CloudUploadOutline,
-	FlagOutline, FlameOutline, TrophyOutline, WalkOutline, WarningOutline,
+	BarbellOutline, BicycleOutline, CheckmarkCircle, ChevronForwardOutline, CloudUploadOutline,
+	FitnessOutline, FlagOutline, FlameOutline, TrophyOutline, WalkOutline, WarningOutline,
 } from '@vicons/ionicons5'
 import {
 	addDays, differenceInCalendarDays, format, isWithinInterval, parseISO,
@@ -397,10 +398,13 @@ const todayPace = (w: Workout) => sessionPace(w, {
 	},
 })
 
+const SPORT_ICONS: Record<SportType, Component> = { running: WalkOutline, gym: BarbellOutline, bike: BicycleOutline, rest: FitnessOutline, other: FitnessOutline }
 const sportColor = (w: Workout) => getSportColor(sportOf(w))
 
 // ─── this week ────────────────────────────────────────────────────────────────
 
+/** Past and still open: the only time the key needs to explain a dashed tile. */
+const weekMissed = computed(() => workouts.value.some(w => w.date >= format(weekStart.value, 'yyyy-MM-dd') && w.date < todayStr.value && w.isCompleted !== 1 && sportOf(w) !== 'rest'))
 const weekSessions = computed(() => {
 	const planned = workouts.value.filter(w =>
 		isWithinInterval(parseISO(w.date), { start: weekStart.value, end: weekEnd.value }) && sportOf(w) !== 'rest')
@@ -753,17 +757,24 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 
 				<div v-else class="day-grid" :class="{ two: daySessions.length > 1 }">
 					<article v-for="(w, i) in daySessions" :key="w.id" class="ses panel" :class="{ lead: i === 0, slim: i > 0 && w.isCompleted === 1 && sportOf(w) !== 'gym' }" :style="{ '--tag-color': sportColor(w) }">
-						<component :is="i === 0 ? 'h1' : 'h2'" :id="i === 0 ? 'day-title' : undefined" class="ses-name">
-							<router-link :to="`/workout/${w.id}`">{{ title(w) }}</router-link>
-						</component>
-						<p class="ses-meta">
-							<span v-if="w.isCompleted === 1" class="ses-done"><n-icon :component="CheckmarkCircle" /> Done</span>
-							<span v-if="shownKm(w)">{{ fmt(shownKm(w)!) }} km</span>
-							<span v-if="w.duration">{{ w.duration }} min</span>
-							<span v-if="todayPace(w)" class="ses-zone" :title="todayPace(w)!.explain">{{ todayPace(w)!.zone }}</span>
-							<span v-if="w.gymType && w.gymType !== w.name">{{ w.gymType }}</span>
-							<span v-if="w.isCompleted === 1 && w.totalWeightLifted">{{ w.totalWeightLifted.toLocaleString() }} kg lifted</span>
-						</p>
+						<header class="ses-head">
+							<n-icon class="ses-icon" :component="SPORT_ICONS[sportOf(w)]" />
+							<div class="ses-title">
+								<component :is="i === 0 ? 'h1' : 'h2'" :id="i === 0 ? 'day-title' : undefined" class="ses-name">
+									<!-- The whole header opens the session. -->
+									<router-link :to="`/workout/${w.id}`">{{ title(w) }}</router-link>
+								</component>
+								<p class="ses-meta">
+									<span v-if="w.isCompleted === 1" class="ses-done"><n-icon :component="CheckmarkCircle" /> Done</span>
+									<span v-if="shownKm(w)">{{ fmt(shownKm(w)!) }} km</span>
+									<span v-if="w.duration">{{ w.duration }} min</span>
+									<span v-if="todayPace(w)" class="ses-zone" :title="todayPace(w)!.explain">{{ todayPace(w)!.zone }}</span>
+									<span v-if="w.gymType && w.gymType !== w.name">{{ w.gymType }}</span>
+									<span v-if="w.isCompleted === 1 && w.totalWeightLifted">{{ w.totalWeightLifted.toLocaleString() }} kg lifted</span>
+								</p>
+							</div>
+							<span class="ses-go" aria-hidden="true"><span>Details</span> <n-icon :component="ChevronForwardOutline" /></span>
+						</header>
 						<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" brief />
 						<SessionPlan v-if="i === 0 || w.isCompleted !== 1" :workout="w" :gym="sportOf(w) === 'gym'" :pace="todayPace(w)?.value" />
 					<form
@@ -867,6 +878,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 				</div>
 				<WeekChecklist :workouts="workouts" :week-start="weekStart" :today="todayStr" :sport-of="sportOf"
 					:km-of="shownKm" :busy-id="busyId" @toggle="toggleDone" />
+				<p class="week-key"><span><i class="k-done" />Done</span><span><i class="k-plan" />Planned</span><span v-if="weekMissed"><i class="k-miss" />Not ticked off</span><span class="k-how">Tap a session to open it, or its circle when it's done.</span></p>
 				<p class="wr-message">{{ review.message }}</p>
 			</section>
 
@@ -997,7 +1009,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 
 /* Onboarding */
 .onboarding {
-	background: var(--surface-color);
+	background: var(--surface-color); box-shadow: var(--shadow-card);
 	border: 1px solid var(--border-strong);
 	border-radius: var(--radius);
 	padding: 15px 17px;
@@ -1053,14 +1065,11 @@ a.ob-label:hover { text-decoration: underline; }
 .home-view .tabbar button { flex-shrink: 0; min-height: 44px; }
 .home-view .tabbar ~ * { scroll-margin-top: 56px; }
 
-/* Flat, like every other panel in the app: separated by its own fill rather
-   than a frame. The border is kept at zero weight so nothing shifts when a
-   card turns one on for its own reasons. */
 .panel {
 	background: var(--surface-color);
 	border: 1px solid var(--card-edge);
 	border-radius: var(--radius);
-	box-shadow: none;
+	box-shadow: var(--shadow-card);
 }
 
 /* Today: a card per session, side by side, so the day fits on the first screen. */
@@ -1070,19 +1079,35 @@ a.ob-label:hover { text-decoration: underline; }
 .ses-name a { color: inherit; }
 .ses-name a:hover { color: var(--primary-color); }
 h1.ses-name { margin: 8px 0 10px; font-size: clamp(1.9rem, 3.4vw, 2.7rem); }
-h1.ses-name:has(a), h2.ses-name { margin: 0 0 7px; font-size: 1.6rem; letter-spacing: -0.04em; }
+h1.ses-name:has(a), h2.ses-name { margin: 0 0 4px; font-size: 1.5rem; letter-spacing: -0.04em; }
 .day-sub { margin: 0; font-size: 1.1rem; color: var(--text-secondary); }
 .day-grid { display: grid; gap: 14px; margin-top: 12px; }
 .day-grid .ses { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; }
 @media (min-width: 900px) { .day-grid.two { grid-template-columns: repeat(5, minmax(0, 1fr)); } .day-grid.two .lead { grid-column: span 3; } .day-grid.two .ses:not(.lead, .slim) { grid-column: span 2; } }
 /* Finished and nothing left to read: one line, after what is still to do. */
 .ses.panel.slim { order: 1; grid-column: 1 / -1; flex-flow: row wrap; align-items: center; gap: 6px 18px; padding: 8px 10px 8px 20px; }
+.slim .ses-head { flex: 1 1 300px; margin: 0; padding: 4px; background: none; color: var(--text-color); }
+.slim .ses-icon { color: var(--tag-color); font-size: 1.4rem; }
+.slim .ses-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+.slim .ses-done { color: var(--success-color); }
+.slim .ses-go { background: none; color: var(--text-secondary); }
 .slim .ses-name.ses-name { margin: 0; font-size: 1.1rem; }
 .slim .acts { margin: 0 0 0 auto; padding: 0; }
 .ses-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.ses-zone { cursor: help; }
+.ses-zone { position: relative; z-index: 1; cursor: help; text-decoration: underline dotted; text-underline-offset: 4px; }
+/* The top of a session card is its sport, and the way in. */
+.ses-head { --ink: var(--background-color); position: relative; display: flex; align-items: center; gap: 13px; margin: calc(var(--py) * -1) calc(var(--px) * -1) 14px; padding: 13px 14px 13px var(--px); border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: linear-gradient(100deg, var(--tag-color), color-mix(in srgb, var(--tag-color) 82%, var(--text-color))); color: var(--ink); transition: filter 0.15s; }
+.ses-head:hover { filter: brightness(1.07); }
+.ses-head :is(.ses-name, .ses-name a, .ses-meta, .ses-done) { color: inherit; }
+.ses-head .ses-name a::after { content: ''; position: absolute; inset: 0; }
+.ses-title { flex: 1; min-width: 0; }
+.ses-icon { flex-shrink: 0; font-size: 1.75rem; }
+.ses-go { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; min-height: 34px; padding: 0 9px 0 14px; border-radius: 99px; background: var(--ink); color: var(--text-color); font-size: 0.86rem; font-weight: 700; }
+.ses-go .n-icon { transition: transform 0.2s; }
+.ses-head:hover .ses-go .n-icon { transform: translateX(3px); }
+@media (max-width: 480px) { .ses-go { min-height: 36px; padding: 0 11px; } .ses-go span { display: none; } }
 .ses-done { display: inline-flex; align-items: center; gap: 6px; color: var(--success-color); }
-.ses.panel { padding: 18px 20px; }
+.ses.panel { --px: 20px; --py: 18px; padding: var(--py) var(--px); }
 .ses .sp { margin-top: 12px; }
 .ses :deep(.sp-in) { gap: 12px; }
 .ses :deep(.sg) { --h: 112px; }
@@ -1090,14 +1115,13 @@ h1.ses-name:has(a), h2.ses-name { margin: 0 0 7px; font-size: 1.6rem; letter-spa
 .next-up h2 { font-size: 1.1rem; }
 .next-up h2 a { color: inherit; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 16px; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; box-sizing: border-box; border: 0; border-radius: 23px; background: var(--surface-elevated); color: var(--text-color); font: 650 0.95rem var(--font-family); cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; box-sizing: border-box; border: 0; border-radius: 23px; background: var(--surface-elevated); box-shadow: var(--shadow-btn); color: var(--text-color); font: 650 0.95rem var(--font-family); cursor: pointer; transition: transform 0.1s, background 0.15s; }
 .btn.main { background: var(--primary-fill); color: var(--on-primary); font-weight: 750; }
-.btn:hover { background: var(--surface-hover); }
+.btn:hover { background: color-mix(in srgb, var(--surface-elevated) 86%, var(--text-color)); }
 .btn.main:hover { background: var(--primary-fill-hover); }
-.btn:active { transform: scale(0.97); }
+.btn:active { transform: translateY(2px); }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .ses.panel .btn { min-height: 42px; padding: 0 16px; font-size: 0.9rem; }
-.ses.panel .btn:not(.main) { background: var(--surface-2); }
 .ts-load { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
 .ts-load-lbl { font-size: 0.86rem; font-weight: 600; color: var(--text-secondary); }
 .ts-load-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1124,7 +1148,7 @@ h1.ses-name:has(a), h2.ses-name { margin: 0 0 7px; font-size: 1.6rem; letter-spa
 .hero {
 	display: flex; justify-content: space-between; align-items: center; gap: 18px;
 	flex-wrap: wrap; padding: 17px 19px; margin-bottom: 14px;
-	background: var(--surface-color);
+	background: var(--surface-color); box-shadow: var(--shadow-card);
 	border: 1px solid var(--card-edge); border-radius: var(--radius);
 }
 .hero.urgent { border-color: var(--primary-color); }
@@ -1156,11 +1180,17 @@ h1.ses-name:has(a), h2.ses-name { margin: 0 0 7px; font-size: 1.6rem; letter-spa
 	line-height: 1.5;
 	color: var(--text-secondary);
 }
-.panel-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.week-key { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 18px; margin: 14px 0 0; font-size: 0.86rem; font-weight: 600; color: var(--text-secondary); }
+.week-key span { display: inline-flex; align-items: center; gap: 7px; }
+.week-key i { width: 20px; height: 13px; box-sizing: border-box; border-radius: 4px; border: 2px solid var(--color-running-primary); }
+.week-key .k-done { background: var(--color-running-primary); }
+.week-key .k-plan { background: color-mix(in srgb, var(--color-running-primary) 26%, transparent); }
+.week-key .k-miss { border: 2px dashed var(--text-muted); }
+.k-how { font-weight: 500; color: var(--text-muted); }
+.panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .panel-head h2 { font-size: 1.15rem; }
 .week-count { font-size: 0.9rem; color: var(--text-muted); }
-.text-link { margin-left: auto; font-size: 0.9rem; font-weight: 600; color: var(--primary-color); }
-.text-link:hover { text-decoration: underline; }
+.panel-head .text-link { margin-left: auto; }
 
 /* Heatmap */
 .stat-card { padding: 16px 20px; }
@@ -1197,5 +1227,5 @@ h1.ses-name:has(a), h2.ses-name { margin: 0 0 7px; font-size: 1.6rem; letter-spa
 /* The real cards arrive with a short fade rather than a hard swap. */
 .today-content { animation: today-in 0.28s ease-out; }
 @keyframes today-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@media (max-width: 520px) { .today-card, .week-panel, .review-panel, .stat-card, .ses.panel:not(.slim) { padding: 16px; } .recent-row:nth-of-type(n + 4) { display: none; } }
+@media (max-width: 520px) { .today-card, .week-panel, .review-panel, .stat-card { padding: 16px; } .ses.panel { --px: 16px; --py: 16px; } .recent-row:nth-of-type(n + 4) { display: none; } }
 </style>

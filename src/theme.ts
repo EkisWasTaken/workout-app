@@ -54,6 +54,9 @@ export const theme = ref<ThemeName>('dusk')
 
 const current = computed(() => THEMES.find(t => t.value === theme.value)!)
 
+/** Whether the current theme is dark or light. */
+export const themeBase = computed(() => current.value.base)
+
 /** Naive's own light theme is `null`; it is the library's default. */
 export const naiveTheme = computed(() => (current.value.base === 'dark' ? darkTheme : null))
 
@@ -63,12 +66,12 @@ const FALLBACK = {
 	primaryFill: '#ffc76b',
 	primaryFillHover: '#ffd58f',
 	onPrimary: '#2a1800',
-	body: '#0b1737',
-	card: '#13234c',
+	body: '#060b1c',
+	card: '#1c2743',
 	input: 'rgba(255, 255, 255, 0.08)',
 	border: 'rgba(255, 255, 255, 0.13)',
 	radius: '12px',
-	popover: '#1b2e5e',
+	popover: '#2f3f66',
 	text: '#ffffff',
 	font: "'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
 }

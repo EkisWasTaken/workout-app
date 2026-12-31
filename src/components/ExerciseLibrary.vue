@@ -244,7 +244,7 @@ function toggle(key: string) {
 .ex-summary strong { color: var(--text-color); }
 
 .ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; align-items: start; }
-.ex-group { padding: 20px 22px; border: 1px solid var(--card-edge); border-radius: 24px; background: var(--surface-color); }
+.ex-group { padding: 20px 22px; border: 1px solid var(--card-edge); border-radius: 24px; background: var(--surface-color); box-shadow: var(--shadow-card); }
 .ex-group.custom { border-style: dashed; }
 .ex-group-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .ex-group-head h2 { margin: 0; font-size: 1.25rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.03em; text-transform: capitalize; }

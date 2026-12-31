@@ -40,10 +40,11 @@
 	margin: 22px calc(var(--x) * -1) calc(var(--y) * -1); padding: 14px var(--x) 18px; background: var(--surface-elevated); border: 0;
 }
 .action-button, .dlg-body .action-button {
+	box-shadow: var(--shadow-btn);
 	display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px;
-	border: 0; border-radius: 99px; background: var(--surface-2); color: var(--text-color); font: 650 0.96rem var(--font-family); cursor: pointer; transition: background 0.15s;
+	border: 0; border-radius: 99px; background: color-mix(in srgb, var(--surface-elevated) 92%, var(--text-color)); color: var(--text-color); font: 650 0.96rem var(--font-family); cursor: pointer; transition: background 0.15s;
 }
-.action-button:hover:not(:disabled), .dlg-body .action-button:hover:not(:disabled) { background: var(--surface-hover); }
+.action-button:hover:not(:disabled), .dlg-body .action-button:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-elevated) 82%, var(--text-color)); }
 .action-button.primary, .dlg-body .action-button.primary { background: var(--primary-fill); color: var(--on-primary); font-weight: 750; }
 .action-button.primary:hover:not(:disabled), .dlg-body .action-button.primary:hover:not(:disabled) { background: var(--primary-fill-hover); }
 .action-button.delete-button, .dlg-body .action-button.delete-button { margin-right: auto; background: var(--danger-soft); color: var(--danger-color); }

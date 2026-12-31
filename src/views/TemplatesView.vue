@@ -480,7 +480,7 @@ onMounted(async () => {
 .tpl-top { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; }
-.tpl-card { display: flex; flex-direction: column; min-width: 0; padding: 22px; border: 1px solid var(--card-edge); border-radius: 24px; background: var(--surface-color); }
+.tpl-card { display: flex; flex-direction: column; min-width: 0; padding: 22px; border: 1px solid var(--card-edge); border-radius: 24px; background: var(--surface-color); box-shadow: var(--shadow-card); }
 .tpl-draw { --h: 84px; margin-top: 18px; }
 .tpl-card h2 { margin: 0; font-size: 1.5rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1.1; overflow-wrap: anywhere; }
 .tpl-facts { margin: 7px 0 0; color: var(--text-secondary); font-size: 0.95rem; }

@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { NConfigProvider, NMessageProvider, NDialogProvider, NNotificationProvider, NLoadingBarProvider } from 'naive-ui'
 import MainLayout from './layouts/MainLayout.vue'
 import AuthGate from './components/AuthGate.vue'
+import TipLayer from './components/TipLayer.vue'
 import { naiveTheme, themeOverrides } from './theme'
 import { auth, initAuth, onUserChange } from './auth'
 import { hydrateSettings, resetSettingsCache } from './settings'
@@ -45,6 +46,7 @@ onMounted(async () => {
                password is set. -->
           <AuthGate v-if="auth.ready && (!auth.user || auth.recovering)" />
             <MainLayout v-else-if="auth.ready && auth.user" />
+            <TipLayer />
           </n-message-provider>
         </n-dialog-provider>
       </n-notification-provider>

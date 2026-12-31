@@ -21,9 +21,6 @@
   --radius-sm: 12px;
   --radius: 20px;
   --radius-lg: 26px;
-  /* Panels are flat: they separate by fill, not by a frame or a drop shadow.
-     --shadow-pop (themes.css) is still real, because a modal genuinely floats. */
-  --shadow-card: none;
 
   /* Type: one family. Archivo has a width axis, so titles and big numbers are
      set wide and heavy, like the numbers on a race bib, and reading text is not.
@@ -196,7 +193,8 @@ a { color: var(--primary-color); text-decoration: none; }
   margin-bottom: 18px;
   padding: 4px;
   border-radius: 999px;
-  background: var(--surface-elevated);
+  background: var(--surface-color);
+  box-shadow: var(--shadow-card);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -232,11 +230,7 @@ a { color: var(--primary-color); text-decoration: none; }
   opacity: 0.75;
 }
 
-/* Reusable card surface.
- *
- * Flat: a panel separates from the page by its own fill, not by a frame or a
- * shadow. The border is kept in the box model at zero visual weight so nothing
- * shifts by a pixel when a component turns one on for its own reasons. */
+/* Reusable card surface: it stands above the track (--shadow-card). */
 .card {
   background-color: var(--surface-color);
   border: 1px solid var(--card-edge);
@@ -310,6 +304,18 @@ a { color: var(--primary-color); text-decoration: none; }
   to { transform: rotate(360deg); }
 }
 
+/* What can be clicked, everywhere the same:
+ *   amber and raised        the one thing to do here
+ *   lighter and raised      another thing to do
+ *   raised, with a chevron  takes you to another page, and says which
+ *   solid white             where you are now */
+.text-link { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; box-sizing: border-box; padding: 0 12px 0 15px; border-radius: 99px; background: var(--surface-elevated); box-shadow: var(--shadow-btn); color: var(--text-color); font: 650 0.88rem var(--font-family); white-space: nowrap; transition: background 0.15s, transform 0.15s; }
+.text-link::after { content: ''; width: 7px; height: 7px; box-sizing: border-box; border: solid var(--primary-color); border-width: 2.5px 2.5px 0 0; transform: rotate(45deg) translate(-1px, 1px); transition: transform 0.2s; }
+.text-link:hover { background: color-mix(in srgb, var(--surface-elevated) 86%, var(--text-color)); }
+.text-link:hover::after { transform: rotate(45deg) translate(1px, -1px); }
+.n-button:not(.n-button--text-type, .n-button--quaternary, .n-button[text]) { box-shadow: var(--shadow-btn); }
+.text-link:active, .action-button:active, .n-button:active { transform: translateY(2px); }
+
 .fade-enter-active, .fade-leave-active { transition: opacity 0.18s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
@@ -317,8 +323,9 @@ a { color: var(--primary-color); text-decoration: none; }
    larger invisible target so nothing around them moves. */
 @media (max-width: 768px) {
   .n-button.n-button--small-type, .n-button.n-button--tiny-type { height: 36px; }
-  .text-link, .page-back, .stat-link-btn, .fc-link, .ts-name { position: relative; }
-  .text-link::after, .page-back::after, .stat-link-btn::after, .fc-link::after, .ts-name::after { content: ''; position: absolute; inset: -11px -8px; }
+  .text-link { min-height: 42px; }
+  .page-back, .stat-link-btn, .ts-name { position: relative; }
+  .page-back::after, .stat-link-btn::after, .ts-name::after { content: ''; position: absolute; inset: -11px -8px; }
   .wc-name, .entry-name { padding-block: 8px; margin-block: -8px; }
   .pv-chip, .stream-toggle { min-height: 36px; }
   .stream-toggle input, .pv-options input[type='checkbox'] { width: 18px; height: 18px; }

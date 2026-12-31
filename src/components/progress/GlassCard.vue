@@ -45,25 +45,26 @@ async function toggle() {
 <template>
 	<section ref="card" class="glass" :class="[`span-${span ?? 4}`, { open }]" @keydown.esc="open && toggle()">
 		<h3>
-			<router-link v-if="to" :to="to">{{ title }}</router-link>
+			<router-link v-if="to" :to="to" :title="`Open ${title.toLowerCase()}`">{{ title }}</router-link>
 			<template v-else>{{ title }}</template>
 		</h3>
 		<div v-if="$slots.head" class="head"><slot name="head" /></div>
 		<div ref="plot" class="plot" :class="{ play: inView && motionOK, wait: !inView }">
 			<slot v-if="size.w && size.h" :w="size.w" :h="size.h" />
 		</div>
-		<button type="button" class="expand" :aria-expanded="open" :aria-label="`${open ? 'Shrink' : 'Expand'} ${title}`" @click="toggle">
+		<button type="button" class="expand" :aria-expanded="open" :aria-label="`${open ? 'Shrink' : 'Expand'} ${title}`" :title="open ? 'Make smaller' : 'Make bigger'" @click="toggle">
 			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2L9 7M6.5 14H2V9.5M2 14l5-5" /></svg>
 		</button>
 	</section>
 </template>
 
 <style scoped>
-.glass { position: relative; grid-column: span 4; grid-row: span 2; display: flex; flex-direction: column; min-width: 0; padding: 18px 20px; overflow: hidden; border-radius: var(--radius); background: var(--surface-color); border: 1px solid var(--card-edge); }
+.glass { position: relative; grid-column: span 4; grid-row: span 2; display: flex; flex-direction: column; min-width: 0; padding: 18px 20px; overflow: hidden; border-radius: var(--radius); background: var(--surface-color); box-shadow: var(--shadow-card); border: 1px solid var(--card-edge); }
 .span-8 { grid-column: span 8; }
 .span-12, .glass.open { grid-column: 1 / -1; }
 .glass.open { grid-row: span 3; }
 h3 { margin: 0; padding-right: 36px; font-size: 1rem; font-weight: 600; color: var(--text-secondary) !important; }
+h3 a::after { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 0 2px 8px; border: solid var(--primary-color); border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
 h3 a { position: relative; color: inherit; text-decoration: none; }
 h3 a:hover { color: var(--text-color); text-decoration: underline; text-underline-offset: 3px; }
 .head { position: relative; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; }

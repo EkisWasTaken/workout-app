@@ -108,12 +108,12 @@ const trendNote = computed(() => {
 	<section v-else-if="!compact" class="climb panel climb-empty-card">
 		<h2>Set a goal to see the climb</h2>
 		<p>Add a race with a goal time and this becomes your fitness plotted against it.</p>
-		<router-link to="/goals?focus=races" class="climb-link">Add a race</router-link>
+		<router-link to="/goals?focus=races" class="climb-link text-link">Add a race</router-link>
 	</section>
 </template>
 
 <style scoped>
-.climb { padding: 20px 22px; margin-bottom: 16px; background: var(--surface-color); border: 1px solid var(--card-edge); border-radius: var(--radius); }
+.climb { padding: 20px 22px; margin-bottom: 16px; background: var(--surface-color); box-shadow: var(--shadow-card); border: 1px solid var(--card-edge); border-radius: var(--radius); }
 .climb-compact { margin-bottom: 0; display: flex; align-items: center; gap: 16px; color: inherit; padding: 14px 18px; min-height: 44px; }
 .climb-compact:hover { border-color: var(--primary-color); }
 .cc-days { display: flex; flex-direction: column; align-items: center; line-height: 1; min-width: 56px; }
@@ -142,7 +142,7 @@ const trendNote = computed(() => {
 .key .effort { width: 10px; height: 10px; border-radius: 50%; background: var(--primary-color); }
 .key .race { width: 0; height: 0; border-radius: 0; border: 7px solid transparent; border-left: 11px solid var(--text-color); border-right: 0; }
 .climb p.climb-trend, .climb p.climb-empty, .climb-empty-card p { margin-top: 12px; font-size: 0.88rem; color: var(--text-secondary); }
-.climb-link { display: inline-block; margin-top: 10px; font-weight: 600; color: var(--primary-color); }
+.climb-link { margin-top: 14px; }
 @media (max-width: 520px) {
 	.climb { padding: 16px; }
 }

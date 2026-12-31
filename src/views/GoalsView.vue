@@ -368,9 +368,9 @@ async function focusFromQuery() {
 
 /* Races: how long is left, what it is, what it takes. */
 .races { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
-.g-empty { padding: 34px 24px; border-radius: var(--radius); background: var(--surface-color); font-size: 1.1rem; color: var(--text-secondary); }
+.g-empty { padding: 34px 24px; border-radius: var(--radius); background: var(--surface-color); box-shadow: var(--shadow-card); font-size: 1.1rem; color: var(--text-secondary); }
 .g-empty p { max-width: 52ch; margin: 0; }
-.race { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 24px; align-items: center; width: 100%; padding: 22px 26px; border: 0; border-radius: var(--radius); background: var(--surface-color); color: var(--text-color); font: 500 1rem var(--font-family); text-align: left; cursor: pointer; transition: background 0.15s; }
+.race { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 24px; align-items: center; width: 100%; padding: 22px 26px; border: 0; border-radius: var(--radius); background: var(--surface-color); box-shadow: var(--shadow-card); color: var(--text-color); font: 500 1rem var(--font-family); text-align: left; cursor: pointer; transition: background 0.15s; }
 .race:hover { background: var(--surface-elevated); }
 .race-when, .race-time { display: flex; flex-direction: column; color: var(--text-secondary); font-weight: 600; }
 .race b { font-size: 2.1rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.045em; line-height: 1.05; color: var(--text-color); font-variant-numeric: tabular-nums; }

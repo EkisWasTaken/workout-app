@@ -126,7 +126,7 @@ const toGoal = computed(() => {
 </template>
 
 <style scoped>
-.ghost { grid-column: span 4; grid-row: span 2; display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: var(--radius); background: var(--surface-color); }
+.ghost { grid-column: span 4; grid-row: span 2; display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: var(--radius); background: var(--surface-color); box-shadow: var(--shadow-card); }
 .ghost.wide { grid-column: span 8; }
 @container (max-width: 860px) { .ghost { grid-column: span 6; } .ghost.wide { grid-column: 1 / -1; } }
 @container (max-width: 600px) { .ghost { grid-column: 1 / -1; } }

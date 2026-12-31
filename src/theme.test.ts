@@ -42,7 +42,7 @@ describe('every theme can be read', () => {
 		return (hi + 0.05) / (lo + 0.05)
 	}
 	const TEXT = ['--text-color', '--text-secondary', '--text-muted', '--primary-color', '--success-color', '--warning-color', '--danger-color']
-	const SPORTS = ['--color-running-primary', '--color-gym-primary', '--color-bike-primary']
+	const SPORTS = ['--color-running-primary', '--color-gym-primary', '--color-bike-primary', '--color-other-primary']
 
 	it.each(THEMES.map(t => t.value))('%s', (name) => {
 		const t = tokens(name)
@@ -51,11 +51,11 @@ describe('every theme can be read', () => {
 			const c = contrast(t[fg], t[bg])
 			if (!(c >= min)) low.push(`${fg} on ${bg}: ${c.toFixed(2)}, needs ${min}`)
 		}
-		for (const bg of ['--background-color', '--card-background-color', '--surface-elevated']) for (const fg of TEXT) need(4.5, fg, bg)
+		for (const bg of ['--background-color', '--infield', '--card-background-color', '--surface-elevated']) for (const fg of TEXT) need(4.5, fg, bg)
 		need(4.5, '--on-primary', '--primary-fill')
 		need(4.5, '--meal-3-ink', '--meal-3')
 		// A finished session's tile: the page's own ground as ink on the sport's colour.
-		for (const s of SPORTS) { need(3, s, '--card-background-color'); need(s.includes('bike') ? 3 : 4.5, '--background-color', s) }
+		for (const s of SPORTS) { need(3, s, '--card-background-color'); need(4.5, '--background-color', s) }
 		expect(low).toEqual([])
 	})
 })

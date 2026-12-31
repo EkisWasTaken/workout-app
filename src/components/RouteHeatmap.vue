@@ -367,7 +367,7 @@ watch(drawn, draw)
 
 <style scoped>
 .heat-card {
-	background: var(--surface-color);
+	background: var(--surface-color); box-shadow: var(--shadow-card);
 	border: 1px solid var(--border-color);
 	border-radius: var(--radius);
 	overflow: hidden;

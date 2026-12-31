@@ -2147,7 +2147,7 @@ watch(() => route.query.open, open => {
 
 /* Empty schedule: three ways in */
 .empty-start {
-  background: var(--surface-color);
+  background: var(--surface-color); box-shadow: var(--shadow-card);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   padding: 20px 22px;
@@ -2177,7 +2177,7 @@ watch(() => route.query.open, open => {
 }
 .es-single:hover { color: var(--text-color); }
 
-.calendar-container { border: 1px solid var(--border-color); background: var(--surface-color); border-radius: var(--radius); overflow: hidden; }
+.calendar-container { border: 1px solid var(--border-color); background: var(--surface-color); box-shadow: var(--shadow-card); border-radius: var(--radius); overflow: hidden; }
 .calendar-header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; border-bottom: 1px solid var(--border-color); flex-wrap: wrap; }
 .month-display { font-family: var(--font-display); font-weight: 600; font-size: 1.08rem; letter-spacing: -0.01em; color: var(--text-color); margin-right: auto; }
 @media (max-width: 480px) {
@@ -2297,12 +2297,12 @@ watch(() => route.query.open, open => {
 
 .calendar-grid.with-totals { grid-template-columns: repeat(7, minmax(0, 1fr)) 92px; }
 .week-total {
-  background: var(--surface-2); border: none; cursor: pointer; font: inherit;
+  background: color-mix(in srgb, var(--surface-color) 93%, var(--text-color)); border: none; cursor: pointer; font: inherit;
   display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 10px;
   font-size: 0.72rem; color: var(--text-muted); text-align: left; overflow: hidden;
 }
 .week-total strong { color: var(--text-color); font-size: 0.82rem; }
-.week-total:hover { background: var(--surface-hover); }
+.week-total:hover { background: color-mix(in srgb, var(--surface-color) 87%, var(--text-color)); }
 .wt-done { color: var(--success-color); }
 /* The totals column needs room; without it the day cells keep their width. */
 .calendar-container { container: cal / inline-size; }
@@ -2326,9 +2326,8 @@ watch(() => route.query.open, open => {
   position: relative;
   transition: background 0.13s;
 }
-.day-cell:hover { background: var(--surface-2); }
-.day-cell.we { background: color-mix(in srgb, var(--surface-2) 30%, var(--surface-color)); }
-.day-cell.we:hover { background: var(--surface-2); }
+.day-cell:hover { background: color-mix(in srgb, var(--surface-color) 92%, var(--text-color)); }
+.day-cell.we { background: color-mix(in srgb, var(--surface-color) 97%, var(--text-color)); }
 
 /* Recessed rather than faded: blanket opacity muddied the chips too. */
 .day-cell.not-current-month { background: color-mix(in srgb, var(--background-color) 60%, var(--surface-color)); }

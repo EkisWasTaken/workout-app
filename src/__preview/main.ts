@@ -14,6 +14,7 @@ import { stripUnstorable, unstorableFields } from '../profileFields'
 import { auth } from '../auth'
 import router from '../router'
 import MainLayout from '../layouts/MainLayout.vue'
+import TipLayer from '../components/TipLayer.vue'
 import { hydrateTheme } from '../theme'
 
 // Same as the real entry point: the chosen theme has to be on the document
@@ -414,6 +415,6 @@ for (const name of [
 
 const Root = defineComponent(() => () =>
 	h(NConfigProvider, { theme: naiveTheme.value, themeOverrides: themeOverrides.value, class: 'full-height' }, () =>
-		h(NDialogProvider, null, () => h(NMessageProvider, null, () => h(MainLayout)))))
+		h(NDialogProvider, null, () => h(NMessageProvider, null, () => [h(MainLayout), h(TipLayer)]))))
 
 createApp(Root).use(router).mount('#app')
