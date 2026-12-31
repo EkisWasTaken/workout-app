@@ -1,0 +1,22 @@
+/* Shared by every plot: text, and the entry motion that runs once when it
+ * scrolls into view, in the order the eye reads. `--d` is the delay.
+ * `backwards`, never `both`: a finished animation must let go of its layer. */
+.plot { position: relative; touch-action: pan-y; }
+.plot.wait { opacity: 0; }
+/* Out of flow, so an old drawing can never hold the box at its old size. */
+.plot > svg, .plot > .fit { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot > svg[tabindex] { cursor: crosshair; border-radius: 8px; }
+.plot text { fill: var(--text-secondary); font: 600 12.5px var(--font-family); font-variant-numeric: tabular-nums; }
+.plot .strong { fill: var(--text-color); font-weight: 750; font-size: 15px; letter-spacing: -0.02em; }
+.plot .dim { opacity: 0.38; }
+.plot .col { transition: opacity 0.15s; }
+.plot.play .draw { stroke-dasharray: 1; animation: p-draw 1.2s var(--d, 0s) cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.plot.play .grow { transform-box: fill-box; transform-origin: 50% 100%; animation: p-grow 0.55s var(--d, 0s) cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
+.plot.play .drop { transform-box: fill-box; transform-origin: 50% 0; animation: p-grow 0.55s var(--d, 0s) cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
+.plot.play .pop { transform-box: fill-box; transform-origin: center; animation: p-pop 0.4s var(--d, 0s) cubic-bezier(0.2, 1.1, 0.35, 1) backwards; }
+.plot.play .fade { animation: p-fade 0.5s var(--d, 0.5s) backwards; }
+@keyframes p-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes p-grow { from { transform: scaleY(0); } }
+@keyframes p-pop { from { transform: scale(0); } }
+@keyframes p-fade { from { opacity: 0; } }
+.plot [data-t]:hover { filter: brightness(1.15); }

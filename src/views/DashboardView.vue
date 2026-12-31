@@ -118,24 +118,6 @@
           </span>
         </div>
 
-        <div v-if="viewMode === 'week' && weekMuscles.length" class="wv-muscles">
-          <span class="wvm-label" title="Working sets this week, against the range that builds muscle alongside endurance training">Sets per muscle</span>
-          <span v-for="m in weekMuscles" :key="m.muscle" class="wvm-chip" :class="m.state" :title="m.title">
-            {{ m.muscle }} <strong class="mono">{{ m.sets }}</strong>
-          </span>
-        </div>
-
-        <!-- How the week went. On the current week it is a progress report;
-             on a past one it is the verdict, which is when it matters most. -->
-        <div v-if="viewMode === 'week' && (weekFuelReview || fuel.blocked.value)" class="wv-review">
-          <WeekFuelReview
-            :review="weekFuelReview"
-            :trend="isCurrentWeek ? null : fuel.trend.value"
-            :blocked="fuel.blocked.value"
-            :title="isCurrentWeek ? 'This week so far' : 'Week in review'"
-          />
-        </div>
-
         <!-- WEEK VIEW: full session details for the week at a glance -->
         <div v-if="viewMode === 'week'" class="week-view">
           <div v-for="day in weekDetailed" :key="day.key" class="wv-day"
@@ -183,7 +165,7 @@
                     <span v-if="w.duration" class="wv-pill">{{ w.duration }} min</span>
                     <span v-if="sessionPaceFor(w)" class="wv-pill wv-pill-pace"
                       :class="'basis-' + sessionPaceFor(w)!.basis" :title="sessionPaceFor(w)!.explain">
-                      {{ sessionPaceFor(w)!.zone }} · {{ sessionPaceFor(w)!.value
+                      {{ sessionPaceFor(w)!.zone }}, {{ sessionPaceFor(w)!.value
                       }}<template v-if="sessionPaceFor(w)!.basis !== 'planned'">/km</template>
                     </span>
                     <span v-if="w.gymType" class="wv-pill">{{ w.gymType }}</span>
@@ -191,13 +173,31 @@
                   <div v-if="resultsFor(w).length" class="wv-results">
                     <span v-for="r in resultsFor(w)" :key="r.text" class="wv-result" :class="{ warn: r.warn }">{{ r.text }}</span>
                   </div>
-                  <GymExerciseList v-if="getWorkoutType(w) === 'gym'" :workout="w" :history="workouts" />
+                  <GymExerciseList v-if="getWorkoutType(w) === 'gym'" :workout="w" :history="workouts" compact />
                   <SessionPlan :workout="w" :gym="getWorkoutType(w) === 'gym'" :pace="sessionPaceFor(w)?.value" compact />
                 </div>
               </div>
             </div>
             </div>
           </div>
+        </div>
+
+        <div v-if="viewMode === 'week' && weekMuscles.length" class="wv-muscles">
+          <span class="wvm-label" title="Working sets this week, against the range that builds muscle alongside endurance training">Sets per muscle</span>
+          <span v-for="m in weekMuscles" :key="m.muscle" class="wvm-chip" :class="m.state" :title="m.title">
+            {{ m.muscle }} <strong class="mono">{{ m.sets }}</strong>
+          </span>
+        </div>
+
+        <!-- How the week went. On the current week it is a progress report;
+             on a past one it is the verdict, which is when it matters most. -->
+        <div v-if="viewMode === 'week' && (weekFuelReview || fuel.blocked.value)" class="wv-review">
+          <WeekFuelReview
+            :review="weekFuelReview"
+            :trend="isCurrentWeek ? null : fuel.trend.value"
+            :blocked="fuel.blocked.value"
+            :title="isCurrentWeek ? 'This week so far' : 'Week in review'"
+          />
         </div>
 
         <div v-if="viewMode === 'month'" class="calendar-grid days-header" :class="{ 'with-totals': !isNarrow }">
@@ -237,6 +237,7 @@
               <div v-for="workout in day.showWorkouts" :key="workout.id"
                    class="chip workout"
                    :class="[getWorkoutClass(workout), {
+                     drawn: hasShape(workout),
                      done: workout.isCompleted === 1,
                      dragging: draggingWorkoutId === workout.id,
                    }]"
@@ -245,6 +246,7 @@
                    @dragstart="onDragStart($event, workout)"
                    @dragend="onDragEnd"
                    @click.stop="openDetailsModal(workout)">
+                <SessionShape v-if="hasShape(workout)" :workout="workout" class="chip-shape" />
                 <n-icon v-if="workout.isCompleted === 1" class="chip-ico done-check" :component="CheckmarkCircle" />
                 <n-icon v-else class="chip-ico" :component="workoutIcon(workout)" />
                 <span class="chip-name">{{ workout.name }}</span>
@@ -277,87 +279,25 @@
       
       <!-- Add Workout Modal -->
       <CustomModal v-model:show="showAddWorkoutModal" title="New session">
-        <div class="form-container">
-          <div v-if="templates.length" class="form-group">
-            <label for="workout-template">From template (optional)</label>
-            <select id="workout-template" v-model="selectedTemplateId">
-              <option :value="null">— None —</option>
-              <option v-for="t in templates" :key="t.id" :value="t.id">
-                {{ TEMPLATE_KIND_LABELS[t.kind || 'gym'] }} · {{ t.name }}
-              </option>
-            </select>
-            <p v-if="templatePreview" class="template-preview">{{ templatePreview }}</p>
-          </div>
-          <div class="form-group">
-            <label for="workout-name">Name</label>
-            <input type="text" id="workout-name" v-model="newWorkout.name" placeholder="e.g. Easy run" />
-          </div>
-          <div class="form-group">
-            <label for="workout-date">Date</label>
-            <input type="date" id="workout-date" v-model="newWorkout.date" />
-          </div>
-          <div class="form-group">
-            <label for="workout-type">Type</label>
-            <select id="workout-type" v-model="newWorkout.type">
-              <option>Running</option>
-              <option>Gym</option>
-              <option>Bike</option>
-              <option>Other</option>
-            </select>
-          </div>
-
-          <div v-if="newWorkout.type === 'Gym'" class="form-group">
-            <label for="workout-split">Split <span class="label-hint">— groups your gym stats, e.g. Push, Pull, Legs</span></label>
-            <input id="workout-split" v-model="newWorkout.gymType" list="gym-splits" placeholder="optional" />
-          </div>
-
-          <!-- The whole session in one pass — no save-then-edit round trip. -->
-          <div class="form-row">
-            <div v-if="newWorkoutIsDistance" class="form-group">
-              <label for="workout-distance">Distance (km)</label>
-              <input type="number" id="workout-distance" v-model="newWorkout.distance" min="0" step="0.5"
-                placeholder="optional" />
+        <SessionForm v-model="newWorkout" :plan-notes="templatePreview" @sport="onNewSport">
+          <template #templates>
+            <div v-if="sportTemplates.length" class="tpl" role="group" aria-label="Start from a template">
+              <button v-for="t in sportTemplates" :key="t.id" type="button" :aria-pressed="selectedTemplateId === t.id"
+                @click="selectedTemplateId = selectedTemplateId === t.id ? null : t.id!">{{ t.name }}</button>
             </div>
-            <div class="form-group">
-              <label for="workout-duration">Duration (min)</label>
-              <input type="number" id="workout-duration" v-model="newWorkout.duration" min="0"
-                placeholder="optional" />
+          </template>
+          <fieldset class="form-group">
+            <legend class="form-legend">Repeat every week</legend>
+            <div class="choices">
+              <button v-for="n in [1, 2, 3, 4, 6, 8, 12]" :key="n" type="button" :aria-pressed="repeatWeeks === n" @click="repeatWeeks = n">
+                {{ n === 1 ? 'Just once' : `${n} weeks` }}
+              </button>
             </div>
-          </div>
-
-          <!-- The zone, not a pace. Sessions have always been able to carry one —
-               generated plans and CSV imports write it — but nothing in the app
-               could set one, so a run you added yourself never showed a pace. -->
-          <div v-if="newWorkout.type === 'Running'" class="form-group">
-            <label for="workout-zone">Target zone <span class="label-hint">— the pace is worked out from your fitness</span></label>
-            <select id="workout-zone" v-model="newWorkout.targetPace">
-              <option :value="undefined">— None —</option>
-              <option v-for="z in TARGET_ZONES" :key="z.value" :value="z.value">{{ z.label }}</option>
-            </select>
-            <span v-if="newZoneHint" class="field-hint">{{ newZoneHint }}</span>
-          </div>
-
-          <div class="form-group">
-            <label for="workout-notes">Notes</label>
-            <textarea id="workout-notes" v-model="newWorkout.notes"
-              placeholder="Session plan, e.g. 4×1 km at threshold with 90 s jog"></textarea>
-          </div>
-
-          <div class="form-group">
-            <label for="workout-repeat">Repeat</label>
-            <select id="workout-repeat" v-model.number="repeatWeeks">
-              <option :value="1">Just this date</option>
-              <option v-for="n in [2, 3, 4, 6, 8, 12]" :key="n" :value="n">
-                Weekly for {{ n }} weeks
-              </option>
-            </select>
-          </div>
-
-          <button @click="saveNewWorkout" class="action-button primary save-button" :disabled="isActionLoading">
-            <span v-if="!isActionLoading">
-              {{ repeatWeeks > 1 ? `Save ${repeatWeeks} sessions` : 'Save workout' }}
-            </span>
-            <span v-else class="ascii-spinner">Saving</span>
+          </fieldset>
+        </SessionForm>
+        <div class="modal-actions">
+          <button @click="saveNewWorkout" class="action-button primary" :disabled="isActionLoading">
+            {{ isActionLoading ? 'Saving' : repeatWeeks > 1 ? `Save ${repeatWeeks} sessions` : 'Save session' }}
           </button>
         </div>
       </CustomModal>
@@ -382,7 +322,7 @@
               <input type="date" id="clear-to" v-model="clearRange.to" />
             </div>
           </div>
-          <div class="clear-presets">
+          <div class="choices">
             <button v-for="p in clearPresets" :key="p.label" class="preset-chip" @click="applyClearPreset(p)">
               {{ p.label }}
             </button>
@@ -396,27 +336,30 @@
               This removes <strong>{{ clearCount }}</strong> planned session{{ clearCount === 1 ? '' : 's' }}.
               <template v-if="clearKeptCount">
                 {{ clearKeptCount }} logged session{{ clearKeptCount === 1 ? '' : 's' }} in this range
-                {{ clearKeptCount === 1 ? 'is' : 'are' }} kept — what you actually did is a record, not a plan.
+                {{ clearKeptCount === 1 ? 'is' : 'are' }} kept: what you actually did is a record, not a plan.
               </template>
             </template>
             <template v-else>Nothing planned in this range.</template>
           </p>
 
-          <button @click="confirmClearPlanned" class="action-button delete-button save-button"
-            :disabled="isActionLoading || !clearCount || clearRangeInvalid">
-            <span v-if="!isActionLoading">Remove {{ clearCount }} session{{ clearCount === 1 ? '' : 's' }}</span>
-            <span v-else class="ascii-spinner">Removing</span>
-          </button>
+          <div class="modal-actions">
+            <button @click="showClearPlanned = false" class="action-button" style="order: 1">Cancel</button>
+            <button @click="confirmClearPlanned" class="action-button delete-button" :disabled="isActionLoading || !clearCount || clearRangeInvalid">
+              {{ isActionLoading ? 'Removing' : `Remove ${clearCount} session${clearCount === 1 ? '' : 's'}` }}
+            </button>
+          </div>
         </div>
       </CustomModal>
 
       <!-- Log Weight Modal -->
       <CustomModal v-model:show="showLogWeightModal" title="Log body weight">
         <div class="form-container">
-          <div class="form-group">
-            <label for="weight-amount">Weight (kg)</label>
-            <input type="number" id="weight-amount" v-model="newWeight.weight" step="0.1" min="20" max="300" />
+          <div class="weigh">
+            <button type="button" aria-label="0.1 kg less" @click="nudgeWeight(-0.1)">−</button>
+            <label><input v-model="newWeight.weight" type="number" inputmode="decimal" step="0.1" min="20" max="300" aria-label="Weight in kilos" /><span>kg</span></label>
+            <button type="button" aria-label="0.1 kg more" @click="nudgeWeight(0.1)">+</button>
           </div>
+          <p v-if="lastWeighIn" class="weigh-last">Last time {{ lastWeighIn.weight.toFixed(1) }} kg, {{ format(parseISO(lastWeighIn.date), 'EEEE d MMMM') }}</p>
           <div class="form-group">
             <label for="weight-date">Date</label>
             <input type="date" id="weight-date" v-model="newWeight.date" />
@@ -430,68 +373,39 @@
               <span :class="{ due: photoDueNow }">{{ photoDueText }}</span>
             </span>
           </label>
-          <button @click="saveNewWeight" class="action-button primary save-button" :disabled="isActionLoading">
-            <span v-if="!isActionLoading">{{ addPhotoAfter && photosAvailable ? 'Save & add photo' : 'Save weight' }}</span>
-            <span v-else class="ascii-spinner">Saving</span>
-          </button>
+          <div class="modal-actions">
+            <button @click="saveNewWeight" class="action-button primary" :disabled="isActionLoading">
+              {{ isActionLoading ? 'Saving' : addPhotoAfter && photosAvailable ? 'Save and add photo' : 'Save weight' }}
+            </button>
+          </div>
         </div>
       </CustomModal>
 
       <!-- Details/Edit/Complete Workout Modal -->
-      <CustomModal v-if="selectedWorkout" v-model:show="showDetailsModal" :title="modalTitle">
+      <CustomModal v-if="selectedWorkout" v-model:show="showDetailsModal" :title="modalTitle" :accent="`var(--color-${getWorkoutType(selectedWorkout)}-primary)`">
+        <template #head>
+          <p class="sd-when">{{ workoutTypeLabel(selectedWorkout) }}, {{ format(parseISO(selectedWorkout.date), 'EEEE d MMMM') }}{{ selectedWorkout.isCompleted ? '. Done' : '' }}</p>
+          <dl v-if="modalMode === 'view' && hasStats(selectedWorkout)" class="sd-stats">
+            <div v-if="selectedWorkout.distance"><dt>Distance</dt><dd>{{ selectedWorkout.distance }}<small>km</small></dd></div>
+            <div v-if="selectedWorkout.actualDuration || selectedWorkout.duration"><dt>Time</dt><dd>{{ selectedWorkout.actualDuration || selectedWorkout.duration }}<small>min</small></dd></div>
+            <div v-if="sessionPaceFor(selectedWorkout)" :title="sessionPaceFor(selectedWorkout)!.explain">
+              <dt>{{ sessionPaceFor(selectedWorkout)!.zone }}</dt>
+              <dd :class="{ words: sessionPaceFor(selectedWorkout)!.basis === 'planned' }">{{ sessionPaceFor(selectedWorkout)!.value }}<small v-if="sessionPaceFor(selectedWorkout)!.basis !== 'planned'">/km</small></dd>
+            </div>
+            <div v-if="selectedWorkout.totalWeightLifted"><dt>Lifted</dt><dd>{{ selectedWorkout.totalWeightLifted.toLocaleString() }}<small>kg</small></dd></div>
+            <div v-if="selectedWorkout.gymType"><dt>Split</dt><dd class="words">{{ selectedWorkout.gymType }}</dd></div>
+          </dl>
+        </template>
+
         <!-- View Mode -->
-        <div v-if="modalMode === 'view'" class="details-view">
-          <div class="rn-card" :class="getWorkoutClass(selectedWorkout)">
-            <div class="rn-head">
-              <span class="rn-badge"><n-icon :component="workoutIcon(selectedWorkout)" /></span>
-              <div class="rn-headtext">
-                <h2 class="rn-title">{{ selectedWorkout.name }}</h2>
-                <span class="rn-sub">{{ workoutTypeLabel(selectedWorkout) }} · {{ formatLongDate(selectedWorkout.date) }}</span>
-              </div>
-              <span v-if="selectedWorkout.isCompleted" class="rn-done"><n-icon :component="CheckmarkCircle" /></span>
-            </div>
-
-            <div v-if="hasStats(selectedWorkout)" class="rn-stats">
-              <div v-if="selectedWorkout.distance" class="rn-stat">
-                <span class="rn-val"><span class="rn-num">{{ selectedWorkout.distance }}</span><span class="rn-unit">km</span></span>
-                <span class="rn-lbl">Distance</span>
-              </div>
-              <div v-if="selectedWorkout.duration" class="rn-stat">
-                <span class="rn-val"><span class="rn-num">{{ selectedWorkout.duration }}</span><span class="rn-unit">min</span></span>
-                <span class="rn-lbl">Duration</span>
-              </div>
-              <div v-if="sessionPaceFor(selectedWorkout)" class="rn-stat rn-stat-pace"
-                :class="'basis-' + sessionPaceFor(selectedWorkout)!.basis"
-                :title="sessionPaceFor(selectedWorkout)!.explain">
-                <span class="rn-val">
-                  <span class="rn-num">{{ sessionPaceFor(selectedWorkout)!.value }}</span>
-                  <span v-if="sessionPaceFor(selectedWorkout)!.basis !== 'planned'" class="rn-unit">/km</span>
-                </span>
-                <span class="rn-lbl">{{ sessionPaceFor(selectedWorkout)!.zone }}</span>
-              </div>
-              <div v-if="selectedWorkout.gymType" class="rn-stat">
-                <span class="rn-val"><span class="rn-num rn-num-sm">{{ selectedWorkout.gymType }}</span></span>
-                <span class="rn-lbl">Split</span>
-              </div>
-            </div>
-
-            <GymExerciseList v-if="getWorkoutType(selectedWorkout) === 'gym'" class="rn-gym" :workout="selectedWorkout" :history="workouts" />
-
-            <div v-if="selectedWorkout.notes" class="rn-plan">
-              <span class="rn-plan-h">Session plan</span>
-              <SessionPlan :workout="selectedWorkout" :gym="getWorkoutType(selectedWorkout) === 'gym'"
-                :pace="sessionPaceFor(selectedWorkout)?.value" />
-            </div>
-          </div>
-
-          <div v-if="selectedWorkout.isCompleted" class="detail-completed">
-            <span class="status-pill"><n-icon :component="CheckmarkCircle" /> Completed</span>
-            <dl class="detail-list">
-              <div v-if="selectedWorkout.actualDuration"><dt>Duration</dt><dd>{{ selectedWorkout.actualDuration }} min</dd></div>
-              <div v-if="selectedWorkout.totalWeightLifted"><dt>Total load</dt><dd>{{ selectedWorkout.totalWeightLifted.toLocaleString() }} kg</dd></div>
-              <div v-if="selectedWorkout.rpe"><dt>How hard it felt</dt><dd>{{ selectedWorkout.rpe }}/10 · {{ RPE_WORDS[selectedWorkout.rpe] }}</dd></div>
-            </dl>
-          </div>
+        <div v-if="modalMode === 'view'" class="sd" :class="getWorkoutClass(selectedWorkout)">
+          <GymExerciseList v-if="getWorkoutType(selectedWorkout) === 'gym'" :workout="selectedWorkout" :history="workouts" />
+          <SessionPlan v-if="selectedWorkout.notes || !selectedWorkout.isCompleted" :workout="selectedWorkout" :gym="getWorkoutType(selectedWorkout) === 'gym'"
+            :pace="sessionPaceFor(selectedWorkout)?.value" />
+          <p v-if="selectedWorkout.isCompleted && selectedWorkout.rpe" class="sd-felt">
+            <span class="sd-steps" aria-hidden="true"><i v-for="n in 10" :key="n" :class="{ on: n <= selectedWorkout.rpe }" :style="{ height: `${20 + n * 8}%` }" /></span>
+            Felt {{ RPE_WORDS[selectedWorkout.rpe].toLowerCase() }}, {{ selectedWorkout.rpe }} of 10
+          </p>
 
           <div class="modal-actions">
             <button @click="handleDeleteWorkout" class="action-button delete-button" :disabled="isActionLoading">
@@ -501,95 +415,39 @@
             <button @click="modalMode = 'edit'" class="action-button">
               <n-icon :component="CreateOutline" /> Edit
             </button>
-            <button v-if="!selectedWorkout.isCompleted" @click="startCompletion" class="action-button primary save-button">
+            <button v-if="!selectedWorkout.isCompleted" @click="startCompletion" class="action-button primary">
               <n-icon :component="CheckmarkOutline" /> Log as done
             </button>
             <button v-if="selectedWorkout.isCompleted && getWorkoutType(selectedWorkout) === 'gym'" @click="startCompletion" class="action-button">
               <n-icon :component="BarbellOutline" /> Log sets
             </button>
-            <button v-if="selectedWorkout.isCompleted" @click="goToDetails" class="action-button primary save-button">
+            <button v-if="selectedWorkout.isCompleted" @click="goToDetails" class="action-button primary">
               <n-icon :component="MapOutline" /> View full details
             </button>
           </div>
         </div>
 
         <!-- Edit Mode -->
-        <div v-else-if="modalMode === 'edit'" class="form-container">
-          <div class="form-group">
-            <label>Name</label>
-            <input type="text" v-model="selectedWorkout.name" />
-          </div>
-          <div class="form-group">
-            <label>Date</label>
-            <input type="date" v-model="selectedWorkout.date" />
-          </div>
-          <div class="form-group">
-            <label>Type</label>
-            <select v-model="selectedWorkout.type">
-              <option>Running</option>
-              <option>Gym</option>
-              <option>Bike</option>
-              <!-- Only for old entries: a rest day is now just an empty day. -->
-              <option v-if="selectedWorkout.type === 'Rest'">Rest</option>
-              <option>Other</option>
-            </select>
-          </div>
-          <div v-if="selectedWorkout.type === 'Gym'" class="form-group">
-            <label>Split <span class="label-hint">— groups your gym stats</span></label>
-            <input v-model="selectedWorkout.gymType" list="gym-splits" placeholder="e.g. Push" />
-          </div>
-          <div v-if="selectedWorkout.type === 'Running'" class="form-group">
-            <label>Target zone</label>
-            <!-- A session carrying a written-out prescription from an old import
-                 keeps it: the picker would have to throw the text away to show a
-                 zone, so it offers a plain input instead. -->
-            <input v-if="editTargetIsFreeform" v-model="selectedWorkout.targetPace" />
-            <select v-else v-model="selectedWorkout.targetPace">
-              <option :value="undefined">— None —</option>
-              <option v-for="z in TARGET_ZONES" :key="z.value" :value="z.value">{{ z.label }}</option>
-            </select>
-            <span v-if="editZoneHint" class="field-hint">{{ editZoneHint }}</span>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>{{ selectedWorkout.isCompleted ? 'Planned duration (min)' : 'Duration (min)' }}</label>
-              <input type="number" v-model="selectedWorkout.duration" min="0" />
-            </div>
-            <div v-if="selectedWorkout.type === 'Running' || selectedWorkout.type === 'Bike'" class="form-group">
-              <label>{{ selectedWorkout.isCompleted ? 'Distance done (km)' : 'Distance (km)' }}</label>
-              <input type="number" v-model="selectedWorkout.distance" min="0" step="0.1" />
-            </div>
-          </div>
-          <template v-if="selectedWorkout.isCompleted">
-            <div class="form-row">
-              <div class="form-group">
-                <label>Actual duration (min)</label>
-                <input type="number" v-model="selectedWorkout.actualDuration" min="0" />
+        <div v-else-if="modalMode === 'edit'">
+          <SessionForm v-model="selectedWorkout" :free-target="editTargetIsFreeform" :rest="selectedWorkout.type === 'Rest'" :done="!!selectedWorkout.isCompleted">
+            <template v-if="selectedWorkout.isCompleted">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="ed-actual">Time it took</label>
+                  <span class="num"><input id="ed-actual" type="number" inputmode="numeric" v-model="selectedWorkout.actualDuration" min="0" placeholder="0" /><i>min</i></span>
+                </div>
+                <div v-if="selectedWorkout.type === 'Gym'" class="form-group">
+                  <label for="ed-load">Total load</label>
+                  <span class="num"><input id="ed-load" type="number" inputmode="decimal" v-model="selectedWorkout.totalWeightLifted" min="0" placeholder="0" /><i>kg</i></span>
+                </div>
               </div>
-              <div class="form-group">
-                <label>How hard it felt</label>
-                <select v-model.number="selectedWorkout.rpe">
-                  <option :value="undefined">—</option>
-                  <option v-for="n in 10" :key="n" :value="n">{{ n }} · {{ RPE_WORDS[n] }}</option>
-                </select>
-              </div>
-            </div>
-            <div v-if="selectedWorkout.type === 'Gym'" class="form-group">
-              <label>Total load (kg)</label>
-              <input type="number" v-model="selectedWorkout.totalWeightLifted" min="0" />
-            </div>
-          </template>
-          <div class="form-group">
-            <label>Notes</label>
-            <textarea v-model="selectedWorkout.notes"></textarea>
-          </div>
+              <EffortScale v-model="selectedWorkout.rpe" />
+            </template>
+          </SessionForm>
 
           <div class="modal-actions">
             <button @click="modalMode = 'view'" class="action-button">Cancel</button>
-            <button @click="handleUpdateWorkout" class="action-button primary save-button" :disabled="isActionLoading">
-              <span v-if="!isActionLoading">Save changes</span>
-              <span v-else class="ascii-spinner">Saving</span>
-            </button>
+            <button @click="handleUpdateWorkout" class="action-button primary" :disabled="isActionLoading">{{ isActionLoading ? 'Saving' : 'Save changes' }}</button>
           </div>
         </div>
 
@@ -598,9 +456,9 @@
           <!-- Running / bike: a recording is the most accurate source -->
           <template v-if="getWorkoutType(selectedWorkout) === 'running' || getWorkoutType(selectedWorkout) === 'bike'">
             <div class="form-group">
-              <label for="strava-activity">Recording <span class="label-hint">— from your watch, if you imported one</span></label>
+              <label for="strava-activity">Recording from your watch</label>
               <select id="strava-activity" v-model="completionData.stravaActivityId" :disabled="isStravaLoading">
-                <option :value="undefined">{{ isStravaLoading ? 'Loading recordings…' : 'No recording — enter it by hand' }}</option>
+                <option :value="undefined">{{ isStravaLoading ? 'Loading recordings…' : 'No recording, enter it by hand' }}</option>
                 <option v-for="activity in stravaActivityOptions" :key="activity.value" :value="activity.value">
                   {{ activity.label }}
                 </option>
@@ -612,10 +470,10 @@
 
             <div class="fit-import-row">
               <button class="action-button" :disabled="isFitImporting" @click="fitInput?.click()">
-                <span v-if="!isFitImporting">Import a watch file…</span>
+                <span v-if="!isFitImporting">Import a watch file</span>
                 <span v-else class="ascii-spinner">Importing</span>
               </button>
-              <span class="fit-import-hint">.fit, .gpx or .tcx — it's linked to this session automatically</span>
+              <span class="fit-import-hint">.fit, .gpx or .tcx, linked to this session automatically</span>
               <input ref="fitInput" type="file" accept=".fit,.gpx,.tcx,.gz,application/gzip" style="display: none"
                 @change="onCompletionFitPicked" />
             </div>
@@ -628,12 +486,12 @@
 
             <div v-if="!completionData.stravaActivityId" class="form-row">
               <div class="form-group">
-                <label>Distance (km)</label>
-                <input type="number" v-model="completionData.distance" min="0" step="0.1" />
+                <label>Distance</label>
+                <span class="num"><input type="number" inputmode="decimal" aria-label="Distance in kilometres" v-model="completionData.distance" min="0" step="0.1" placeholder="0" /><i>km</i></span>
               </div>
               <div class="form-group">
-                <label>Duration (min)</label>
-                <input type="number" v-model="completionData.actualDuration" min="0" />
+                <label>Time</label>
+                <span class="num"><input type="number" inputmode="numeric" aria-label="Time in minutes" v-model="completionData.actualDuration" min="0" placeholder="0" /><i>min</i></span>
               </div>
             </div>
           </template>
@@ -643,13 +501,16 @@
             <GymLogger v-model="gymLog" :workout="selectedWorkout" :history="workouts" />
             <div class="form-row">
               <div class="form-group">
-                <label>Total load (kg)</label>
-                <input v-if="loggedLoad" type="number" :value="loggedLoad" readonly />
-                <input v-else type="number" v-model="completionData.totalWeightLifted" min="0" step="any" inputmode="decimal" />
+                <label>Total load</label>
+                <span class="num">
+                  <input v-if="loggedLoad" type="number" aria-label="Total load in kilos" :value="loggedLoad" readonly />
+                  <input v-else type="number" aria-label="Total load in kilos" v-model="completionData.totalWeightLifted" min="0" step="any" inputmode="decimal" placeholder="0" />
+                  <i>kg</i>
+                </span>
               </div>
               <div class="form-group">
-                <label>Duration (min)</label>
-                <input type="number" v-model="completionData.actualDuration" min="0" />
+                <label>Time</label>
+                <span class="num"><input type="number" inputmode="numeric" aria-label="Time in minutes" v-model="completionData.actualDuration" min="0" placeholder="0" /><i>min</i></span>
               </div>
             </div>
             <p class="field-hint block">
@@ -659,24 +520,12 @@
 
           <template v-else-if="getWorkoutType(selectedWorkout) !== 'rest'">
             <div class="form-group">
-              <label>Duration (min)</label>
-              <input type="number" v-model="completionData.actualDuration" min="0" />
+              <label>Time</label>
+                <span class="num"><input type="number" inputmode="numeric" aria-label="Time in minutes" v-model="completionData.actualDuration" min="0" placeholder="0" /><i>min</i></span>
             </div>
           </template>
 
-          <div v-if="getWorkoutType(selectedWorkout) !== 'rest'" class="form-group">
-            <label>How hard did it feel?</label>
-            <div class="rpe-scale" role="radiogroup" aria-label="How hard did it feel, 1 to 10">
-              <button
-                v-for="n in 10" :key="n" type="button" class="rpe-dot"
-                :class="{ on: completionData.rpe === n }"
-                :aria-checked="completionData.rpe === n" role="radio"
-                :title="RPE_WORDS[n]"
-                @click="completionData.rpe = completionData.rpe === n ? undefined : n"
-              >{{ n }}</button>
-            </div>
-            <span class="field-hint">{{ completionData.rpe ? RPE_WORDS[completionData.rpe] : 'Optional · 1 is very easy, 10 is all-out' }}</span>
-          </div>
+          <EffortScale v-if="getWorkoutType(selectedWorkout) !== 'rest'" v-model="completionData.rpe" />
 
           <div class="form-group">
             <label>Notes</label>
@@ -685,7 +534,7 @@
 
           <div class="modal-actions">
             <button @click="modalMode = 'view'" class="action-button">Cancel</button>
-            <button @click="handleSaveCompletion" class="action-button primary save-button" :disabled="isActionLoading">
+            <button @click="handleSaveCompletion" class="action-button primary" :disabled="isActionLoading">
               <span v-if="!isActionLoading">Save as done</span>
               <span v-else class="ascii-spinner">Saving</span>
             </button>
@@ -753,6 +602,7 @@ import {
 import { db, LOG_SAVED_AS_NOTES } from '@/db';
 import GymExerciseList from '@/components/gym/GymExerciseList.vue';
 import SessionPlan from '@/components/SessionPlan.vue';
+import SessionShape from '@/components/SessionShape.vue';
 import GymLogger from '@/components/gym/GymLogger.vue';
 import { useGymTemplates } from '@/gymTemplates';
 import { cleanLog, totalLoad, weeklySets, WEEKLY_SET_TARGETS, type Muscle } from '@/utils/gym';
@@ -781,6 +631,8 @@ import type { Workout, AddWorkoutPayload, DailyWeight, CompleteWorkoutFormValues
 import { buildWorkoutFromTemplate } from '@/utils/templateSession';
 import { templatesFromWorkoutRows } from '@/utils/templateDerive';
 import CustomModal from '../components/CustomModal.vue';
+import SessionForm from '../components/schedule/SessionForm.vue';
+import EffortScale from '../components/EffortScale.vue';
 import ImportEditor from '../components/ImportEditor.vue';
 const ImportActivitiesModal = defineAsyncComponent(() => import('../components/ImportActivitiesModal.vue'));
 import BuildPlanModal from '../components/BuildPlanModal.vue';
@@ -795,8 +647,8 @@ import { activityApi } from '../activities';
 import { targetForDate, hydrateSettings, easyHrCap } from '@/settings';
 import { currentVdot, hydrateFitness, refreshFitness, setActivities, setWorkouts } from '@/fitness';
 import { sessionPace, type SessionPace } from '@/utils/paceAdvice';
-import { TARGET_ZONES, isFreeformTarget, zoneOptionFor } from '@/utils/targetZones';
-import { canonicalWorkoutType, type SportType } from '@/utils/workouts';
+import { isFreeformTarget } from '@/utils/targetZones';
+import { RPE_WORDS, isDistanceSport, canonicalWorkoutType, type SportType } from '@/utils/workouts';
 import { buildActivityIndex, effectiveDistanceKm, effectiveWorkoutType, recordedEnergy, recordedHills, toActivityId } from '@/utils/workoutSport';
 import { gradeAdjustedPace } from '@/utils/analysis';
 import { fmtPace } from '@/utils/vdot';
@@ -1072,8 +924,8 @@ const stravaPreview = computed(() => {
 
 const modalTitle = computed(() => {
   if (modalMode.value === 'edit') return 'Edit session';
-  if (modalMode.value === 'complete') return 'Log session';
-  return 'Session';
+  if (modalMode.value === 'complete') return `Log ${selectedWorkout.value?.name ?? 'session'}`;
+  return selectedWorkout.value?.name || 'Session';
 });
 
 const isStravaLoading = ref(false);
@@ -1110,7 +962,7 @@ async function loadStravaActivities() {
                 }
                 const distKm = act.distance ? (act.distance / 1000).toFixed(2) : '0.00';
                 return {
-                    label: `${act.name || 'Unnamed activity'} · ${dateStr} · ${distKm} km`,
+                    label: `${act.name || 'Unnamed activity'}, ${dateStr}, ${distKm} km`,
                     value: toActivityId(act.id) as number,
                 };
             });
@@ -1190,11 +1042,6 @@ function startCompletion() {
   }
   modalMode.value = 'complete';
 }
-
-const RPE_WORDS: Record<number, string> = {
-  1: 'Very easy', 2: 'Easy', 3: 'Comfortable', 4: 'Steady', 5: 'Moderate',
-  6: 'Somewhat hard', 7: 'Hard', 8: 'Very hard', 9: 'Near max', 10: 'All-out',
-};
 
 function goToDetails() {
   if (!selectedWorkout.value?.id) return;
@@ -1358,11 +1205,6 @@ const newWorkout = ref<AddWorkoutPayload>({
 /** Repeat the session on the same weekday for this many consecutive weeks. */
 const repeatWeeks = ref(1);
 
-const newWorkoutIsDistance = computed(() =>
-  newWorkout.value.type === 'Running' || newWorkout.value.type === 'Bike');
-
-const newZoneHint = computed(() => zoneOptionFor(newWorkout.value.targetPace)?.hint ?? null);
-const editZoneHint = computed(() => zoneOptionFor(selectedWorkout.value?.targetPace)?.hint ?? null);
 /** Frozen at open, so typing into the free-text box can't swap the field under you. */
 const editTargetIsFreeform = ref(false);
 
@@ -1370,7 +1212,6 @@ const editTargetIsFreeform = ref(false);
 const templates = ref<WorkoutTemplate[]>([]);
 const selectedTemplateId = ref<number | null>(null);
 
-const TEMPLATE_KIND_LABELS: Record<string, string> = { gym: 'Gym', run: 'Run', bike: 'Bike', other: 'Other' };
 const TEMPLATE_KIND_TYPES: Record<string, string> = { gym: 'Gym', run: 'Running', bike: 'Bike', other: 'Other' };
 
 /**
@@ -1397,6 +1238,14 @@ watch(selectedTemplateId, (id) => {
     newWorkout.value.targetPace = t.target_pace ?? undefined;
   }
 });
+
+/** Templates for the sport being planned: the rest would only be in the way. */
+const sportTemplates = computed(() => templates.value.filter(t => TEMPLATE_KIND_TYPES[t.kind || 'gym'] === newWorkout.value.type));
+/** Picking another sport lets go of a template that doesn't fit it. */
+function onNewSport(type: string) {
+  const t = templates.value.find(x => x.id === selectedTemplateId.value);
+  if (t && TEMPLATE_KIND_TYPES[t.kind || 'gym'] !== type) selectedTemplateId.value = null;
+}
 
 /** What the chosen template will actually write, so the picker isn't a black box. */
 const templatePreview = ref<string | null>(null);
@@ -1478,7 +1327,7 @@ async function saveNewWorkout() {
         name: newWorkout.value.name || template?.name || 'Session',
         type: newWorkout.value.type,
         duration: cleanNum(newWorkout.value.duration) ?? payload.duration,
-        distance: newWorkoutIsDistance.value
+        distance: isDistanceSport(getWorkoutType(newWorkout.value as Workout))
           ? (cleanNum(newWorkout.value.distance) ?? payload.distance)
           : undefined,
         notes: [payload.notes, newWorkout.value.notes].filter(Boolean).join(' — '),
@@ -1653,10 +1502,13 @@ const usualPose = computed<Pose>(() => {
   return best;
 });
 
+const lastWeighIn = computed(() => [...dailyWeights.value].sort((a, b) => b.date.localeCompare(a.date))[0] ?? null);
+const nudgeWeight = (by: number) => { newWeight.value.weight = Math.round((Number(newWeight.value.weight) + by) * 10) / 10; };
+
 /** Start from the last weigh-in rather than an arbitrary 70 kg. */
 watch(showLogWeightModal, async open => {
   if (!open) return;
-  const last = [...dailyWeights.value].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const last = lastWeighIn.value;
   newWeight.value = { weight: last?.weight ?? newWeight.value.weight, date: format(new Date(), 'yyyy-MM-dd') };
   addPhotoAfter.value = false;
   await loadPhotos();
@@ -1803,6 +1655,9 @@ function openWeekFor(date: Date) {
  * The trailing figure on a month chip. One token only — the cell is 19px tall
  * and the name needs the room; the week view carries pace, split and notes.
  */
+/** Runs and rides are drawn in the month; a gym day looks much like the next, so it stays a line. */
+const hasShape = (w: Workout) => isDistanceSport(getWorkoutType(w));
+
 function chipMeta(workout: Workout): string {
   const type = getWorkoutType(workout);
   if (type === 'rest') return '';
@@ -2017,8 +1872,8 @@ const fuelKcal = (date: string): number | null => fuel.dayFuel(date)?.intakeKcal
 const fuelTitle = (date: string): string => {
   const d = fuel.dayFuel(date);
   if (!d) return '';
-  return `Eat ~${d.intakeKcal.toLocaleString()} kcal · burn ~${d.burnKcal.toLocaleString()} kcal`
-    + ` · ${d.macros.proteinG}P / ${d.macros.carbsG}C / ${d.macros.fatG}F`;
+  return `Eat ~${d.intakeKcal.toLocaleString()} kcal, burn ~${d.burnKcal.toLocaleString()} kcal`
+    + `, ${d.macros.proteinG}P / ${d.macros.carbsG}C / ${d.macros.fatG}F`;
 };
 
 /** The review of whichever week the week view is showing. */
@@ -2042,10 +1897,6 @@ const TYPE_LABELS: Record<string, string> = {
 };
 const workoutIcon = (w: Workout) => TYPE_ICONS[getWorkoutType(w)] || FitnessOutline;
 const workoutTypeLabel = (w: Workout) => TYPE_LABELS[getWorkoutType(w)] || 'Workout';
-
-const formatLongDate = (date: string) => {
-  try { return format(parseISO(date), 'EEE d MMM'); } catch { return date; }
-};
 
 const hasStats = (w: Workout) => !!(w.distance || w.duration || w.targetPace || w.gymType);
 
@@ -2146,11 +1997,19 @@ async function onActivitiesImported() {
 
 // Pace advice needs the active goal (settings) and current fitness. The activity
 // list is needed up front too: it's what corrects each workout's sport.
+let markLoaded = () => {};
+/** Dialogs that fill themselves in from your data wait for it, however they are opened. */
+const dataLoaded = new Promise<void>(done => { markLoaded = done; });
 const loadAll = () => {
-  loadWorkouts(); loadDailyWeights(); loadRaceGoals();
   useGymTemplates();
-  db.getWorkoutTemplates().then(t => { templates.value = t; }).catch(() => { /* library empty or table missing */ });
-  hydrateSettings(); hydrateFitness();
+  Promise.allSettled([
+    loadWorkouts(), loadDailyWeights(), loadRaceGoals(), hydrateSettings(), hydrateFitness(),
+    db.getWorkoutTemplates().then(t => { templates.value = t; }).catch(() => { /* library empty or table missing */ }),
+  ]).then(results => {
+    markLoaded();
+    const failed = results.find(r => r.status === 'rejected');
+    if (failed) throw failed.reason;
+  });
   activityApi.getAllActivities()
     .then(a => { stravaActivities.value = a; })
     .catch(() => { /* no recordings — workouts keep their declared type */ });
@@ -2166,10 +2025,10 @@ onActivated(loadAll);
 watch(() => route.query.open, open => {
   if (!open) return;
   if (open === 'import') showActivityImport.value = true;
-  else if (open === 'plan') showBuildPlan.value = true;
+  else if (open === 'plan') dataLoaded.then(() => { showBuildPlan.value = true; });
   else if (open === 'add') openAddWorkoutModal(null);
-  else if (open === 'weight') showLogWeightModal.value = true;
-  else if (open === 'fuel') openFuelPlan();
+  else if (open === 'weight') dataLoaded.then(() => { showLogWeightModal.value = true; });
+  else if (open === 'fuel') dataLoaded.then(openFuelPlan);
   else if (open === 'log') { pendingLogId.value = Number(route.query.id); openPendingLog(); }
   const { open: _drop, id: _id, ...rest } = route.query;
   router.replace({ query: rest });
@@ -2179,7 +2038,6 @@ watch(() => route.query.open, open => {
 
 
 <style scoped>
-.label-hint { font-weight: 400; color: var(--text-muted); font-size: 0.78rem; }
 
 .wv-muscles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 18px; border-top: 1px solid var(--border-color); }
 .wvm-label { font-size: 0.74rem; color: var(--text-muted); margin-right: 4px; cursor: help; }
@@ -2191,7 +2049,6 @@ watch(() => route.query.open, open => {
 .wv-results { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .wv-result { font-size: 0.74rem; color: var(--text-secondary); padding: 2px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--border-color); }
 .wv-result.warn { color: var(--warning-color); background: var(--warning-soft); box-shadow: none; font-weight: 600; }
-.rn-gym { margin: 0; padding: 0 16px 14px; }
 
 /* Week summary strip */
 .wv-summary {
@@ -2222,23 +2079,11 @@ watch(() => route.query.open, open => {
 
 .wv-review {
   padding: 14px 18px;
-  border-bottom: 1px solid var(--border-color);
+  border-top: 1px solid var(--border-color);
   background: color-mix(in srgb, var(--surface-2) 40%, var(--surface-color));
 }
 
 /* Clear-planned dialog */
-.clear-presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.preset-chip {
-  background: var(--surface-2);
-  border: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  font-family: var(--font-family);
-  font-size: 0.75rem;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.preset-chip:hover { border-color: var(--border-strong); color: var(--text-color); }
 .clear-summary {
   margin: 0;
   font-size: 0.82rem;
@@ -2247,23 +2092,8 @@ watch(() => route.query.open, open => {
 }
 .clear-summary.warn { color: var(--text-color); }
 .clear-summary strong { color: var(--warning-color); }
-/* The session plan a chosen template will write, so picking one is not a guess. */
-.template-preview {
-  margin: 6px 0 0;
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-.field-hint { display: block; margin-top: 5px; font-size: 0.76rem; color: var(--text-muted); line-height: 1.45; }
+.field-hint { display: block; }
 .field-hint.block { margin: -4px 0 12px; }
-.rpe-scale { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
-.rpe-dot {
-  height: 34px; border-radius: var(--radius-sm); cursor: pointer;
-  border: 1px solid var(--border-color); background: var(--surface-2);
-  color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.8rem;
-}
-.rpe-dot:hover { border-color: var(--border-strong); color: var(--text-color); }
-.rpe-dot.on { background: var(--primary-fill); border-color: var(--primary-fill); color: var(--on-primary); }
 /* min-height, not height: a fixed 100% clamps to the scroll container's padded
    content box, so the calendar overflowed past the padding that clears the nav. */
 .dashboard-view-wrapper { min-height: 100%; }
@@ -2312,28 +2142,7 @@ watch(() => route.query.open, open => {
 .menu button.danger strong, .menu button.danger .n-icon { color: var(--danger-color); }
 .menu-sep { height: 1px; margin: 5px 4px; background: var(--border-color); }
 
-.action-button {
-  background: var(--surface-2);
-  border: 1px solid var(--border-color);
-  color: var(--text-color);
-  height: 36px;
-  padding: 0 14px;
-  white-space: nowrap;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-family: var(--font-family);
-  font-size: 0.85rem;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  transition: background 0.15s, border-color 0.15s;
-}
-.action-button:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
-.action-button .n-icon { font-size: 1.1rem; }
-/* The soft primary every Naive button in the app uses (theme.ts). */
-.action-button.primary { background: var(--primary-soft); border-color: transparent; color: var(--primary-color); font-weight: 600; }
-.action-button.primary:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary-color); }
+.action-button { white-space: nowrap; }
 
 /* Empty schedule: three ways in */
 .empty-start {
@@ -2434,13 +2243,12 @@ watch(() => route.query.open, open => {
   background: var(--surface-2); cursor: pointer; overflow: hidden;
   transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
-.wv-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tag-color); }
 .wv-card:hover { border-color: color-mix(in srgb, var(--tag-color) 45%, var(--border-color)); box-shadow: 0 4px 14px rgba(0,0,0,0.12); }
 .wv-card.status-completed { background: color-mix(in srgb, var(--tag-color) 7%, var(--surface-2)); }
 .wv-badge { width: 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--tag-color) 18%, transparent); color: var(--tag-color); display: flex; align-items: center; justify-content: center; font-size: 1.05rem; flex-shrink: 0; }
 .wv-body { flex: 1; min-width: 0; }
 .wv-cardtop { display: flex; align-items: center; gap: 6px; min-height: 32px; }
-.wv-name { font-weight: 600; font-size: 0.93rem; color: var(--text-color); }
+.wv-name { font-weight: 700; font-size: 1.1rem; letter-spacing: -0.02em; color: var(--text-color); }
 .wv-done { color: var(--tag-color); font-size: 1.05rem; display: flex; margin-left: auto; }
 .wv-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .wv-pill { font-size: 0.74rem; font-weight: 500; color: var(--text-secondary); background: var(--surface-color); padding: 2px 9px; border-radius: 999px; }
@@ -2504,7 +2312,7 @@ watch(() => route.query.open, open => {
 
 /* Every row is exactly this tall. Rows used to grow with their busiest day, so
    the grid came out lumpy and you couldn't scan across a week. */
-.cal-body { grid-auto-rows: 140px; }
+.cal-body { grid-auto-rows: 158px; }
 
 .day-cell {
   background: var(--surface-color);
@@ -2580,6 +2388,10 @@ watch(() => route.query.open, open => {
   overflow: hidden;
   transition: transform 0.1s, opacity 0.1s, background 0.15s;
 }
+.chip.drawn { height: auto; flex-wrap: wrap; row-gap: 4px; padding: 6px 7px; border-radius: 9px; }
+.chip.drawn .chip-ico { display: none; }
+.chip.drawn .done-check { display: block; }
+.chip .chip-shape { --h: 20px; order: 1; width: 100%; }
 .chip.workout:hover { background: color-mix(in srgb, var(--tag-color) 26%, transparent); }
 .chip.workout { cursor: grab; }
 .chip-ico { font-size: 0.76rem; flex-shrink: 0; color: var(--tag-color); }
@@ -2638,105 +2450,47 @@ watch(() => route.query.open, open => {
   .chip { height: 22px; font-size: 0.72rem; }
 }
 
-/* Forms */
-.form-container { display: flex; flex-direction: column; gap: 21px; padding: 6px 0; }
-.form-group { display: flex; flex-direction: column; gap: 6px; }
+/* Dialogs: the fields themselves are in styles/forms.css. */
+.tpl { display: flex; gap: 7px; margin: 0 -26px; padding: 0 26px; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 640px) { .tpl { margin: 0 -18px; padding: 0 18px; } }
+.tpl button { flex: none; min-height: 42px; padding: 0 16px; border: 2px solid var(--border-strong); border-radius: 99px; background: none; color: var(--text-color); font: 650 0.92rem var(--font-family); cursor: pointer; }
+.tpl button:hover { background: var(--surface-2); }
+.tpl [aria-pressed='true'] { border-color: var(--text-color); background: var(--text-color); color: var(--background-color); }
 
-.photo-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  cursor: pointer;
-}
-.photo-option.on { border-color: var(--primary-color); background: var(--primary-soft); }
-.photo-option input { width: auto; margin: 0; accent-color: var(--primary-color); }
-.photo-option-icon { font-size: 1.2rem; color: var(--primary-color); flex-shrink: 0; }
-.photo-option-text { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--text-muted); }
-.photo-option-text strong { font-size: 0.86rem; color: var(--text-color); font-weight: 600; }
+.weigh { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; align-items: center; gap: 8px; }
+.weigh button { height: 58px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text-color); font: 700 1.7rem/1 var(--font-family); cursor: pointer; }
+.weigh button:hover { background: var(--surface-hover); }
+.weigh label { display: flex; align-items: baseline; justify-content: center; gap: 6px; font-weight: 650; font-size: 1.2rem; color: var(--text-secondary); }
+.weigh label input { width: 3.3em !important; padding: 0 !important; background: none !important; text-align: right; font-size: clamp(3.4rem, 15vw, 4.8rem) !important; font-weight: 800 !important; font-stretch: 112%; letter-spacing: -0.05em; appearance: textfield; -moz-appearance: textfield; }
+@supports (field-sizing: content) { .weigh label input { field-sizing: content; width: auto !important; min-width: 1.2em !important; } }
+.weigh input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.weigh-last { margin: -8px 0 0; text-align: center; color: var(--text-secondary); font-size: 0.92rem; }
+
+.photo-option { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--surface-2); cursor: pointer; }
+.photo-option.on { background: var(--primary-soft); }
+.photo-option input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary-color); }
+.photo-option-icon { font-size: 1.4rem; color: var(--primary-color); flex-shrink: 0; }
+.photo-option-text { display: flex; flex-direction: column; gap: 2px; font-size: 0.86rem; color: var(--text-secondary); }
+.photo-option-text strong { font-size: 0.96rem; color: var(--text-color); font-weight: 650; }
 .photo-option-text .due { color: var(--primary-color); }
 
-/* Two short fields side by side; stacks on a phone. */
-.form-row { display: flex; gap: 12px; }
-.form-row .form-group { flex: 1; min-width: 0; }
-@media (max-width: 520px) { .form-row { flex-direction: column; } }
-label { font-weight: 500; color: var(--text-secondary); font-size: 0.8rem; }
-input, select, textarea {
-  background: var(--surface-2);
-  border: 1px solid var(--border-color);
-  color: var(--text-color);
-  font-family: var(--font-family);
-  padding: 10px 12px;
-  font-size: 16px;
-  border-radius: var(--radius-sm);
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-@media (min-width: 769px) { input, select, textarea { font-size: 0.88rem; } }
-input:focus, select:focus, textarea:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px var(--primary-soft); }
-textarea { min-height: 70px; resize: vertical; }
+.strava-preview { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 20px; }
+.sp-num { font-size: 1.9rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; }
+.sp-note, .fit-import-hint { font-size: 0.86rem; color: var(--text-secondary); }
+.fit-import-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: -6px; }
 
-.strava-preview {
-  display: flex; align-items: center; gap: 16px;
-  background: var(--surface-2); border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm); padding: 10px 14px; margin-top: -4px;
-}
-.sp-item { font-size: 0.9rem; color: var(--text-color); }
-.sp-num { font-family: var(--font-mono); font-weight: 700; font-size: 1.05rem; }
-.sp-note { margin-left: auto; font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
-
-.fit-import-row { display: flex; align-items: center; gap: 10px; margin-top: -4px; }
-.fit-import-hint { font-size: 0.74rem; color: var(--text-muted); }
-
-.save-button { margin-top: 6px; align-self: flex-end; }
-@media (max-width: 600px) { .save-button { width: 100%; justify-content: center; } }
-
-/* Details view */
-.detail-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 14px; }
-.detail-list { margin: 0; display: flex; flex-direction: column; gap: 8px; }
-.detail-list > div { display: flex; justify-content: space-between; gap: 12px; font-size: 0.88rem; }
-.detail-list dt { color: var(--text-secondary); margin: 0; }
-.detail-list dd { margin: 0; color: var(--text-color); font-weight: 500; }
-.detail-completed { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 12px; }
-.status-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; background: var(--success-soft); color: var(--success-color); padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
-.detail-notes { margin-top: 14px; color: var(--text-secondary); font-size: 0.88rem; background: var(--surface-2); padding: 10px 12px; border-radius: var(--radius-sm); }
-
-/* Runna-style calendar chip subtitle */
-.workout-tag { align-items: stretch; padding-top: 5px; padding-bottom: 5px; }
-.wt-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.wt-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.wt-title .event-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.wt-ico { color: var(--tag-color); font-size: 0.82rem; flex-shrink: 0; }
-.wt-meta { font-size: 0.72rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0.01em; }
-
-/* Runna-style workout card (details view) */
-.rn-card { border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; background: var(--surface-color); }
-.rn-head { display: flex; align-items: center; gap: 12px; padding: 15px 16px; background: color-mix(in srgb, var(--tag-color) 12%, transparent); border-bottom: 1px solid var(--border-color); }
-.rn-badge { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--tag-color); color: #fff; font-size: 1.3rem; flex-shrink: 0; }
-.rn-headtext { flex: 1; min-width: 0; }
-.rn-title { font-size: 1.15rem; font-weight: 700; margin: 0; line-height: 1.25; }
-.rn-sub { font-size: 0.78rem; color: var(--text-secondary); }
-.rn-done { color: var(--tag-color); font-size: 1.45rem; display: flex; flex-shrink: 0; }
-.rn-stats { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px; }
-.rn-stat { flex: 1; min-width: 86px; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
-.rn-val { display: flex; align-items: baseline; gap: 2px; }
-.rn-num { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 700; line-height: 1.05; color: var(--text-color); }
-.rn-num-sm { font-size: 1.02rem; }
-.rn-unit { font-size: 0.72rem; color: var(--text-muted); font-weight: 500; }
-.rn-lbl { font-size: 0.72rem; color: var(--text-muted);  }
-.rn-stat-pace { cursor: help; }
-.rn-stat-pace.basis-goal .rn-num { color: var(--primary-color); }
-.rn-stat-pace.basis-planned .rn-num { color: var(--text-secondary); font-size: 0.9rem; }
-.rn-plan { padding: 2px 16px 16px; }
-.rn-plan-h { font-size: 0.74rem;  color: var(--text-muted); font-weight: 600; }
-
-.modal-actions { margin-top: 22px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-@media (max-width: 600px) { .modal-actions { flex-direction: column-reverse; } .modal-actions .action-button { width: 100%; justify-content: center; } }
-.delete-button { border-color: var(--danger-soft); color: var(--danger-color); margin-right: auto; }
-.delete-button:hover:not(:disabled) { background: var(--danger-color); border-color: var(--danger-color); color: #fff; }
+/* A session's own dialog */
+.sd-when { margin: 6px 0 0; font-size: 1rem; font-weight: 600; }
+.sd-stats { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 18px 0 0; }
+.sd-stats dt { font-size: 0.86rem; font-weight: 600; }
+.sd-stats dd { margin: 2px 0 0; font-size: 2.1rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.045em; line-height: 1.05; white-space: nowrap; }
+.sd-stats dd small { margin-left: 3px; font-size: 1rem; font-weight: 650; font-stretch: 100%; letter-spacing: 0; }
+.sd-stats .words { font-size: 1.25rem; line-height: 1.6; letter-spacing: -0.02em; white-space: normal; }
+.sd { display: flex; flex-direction: column; gap: 18px; }
+.sd-felt { display: flex; align-items: flex-end; gap: 14px; margin: 0; font-weight: 650; }
+.sd-steps { display: flex; align-items: flex-end; gap: 3px; height: 34px; }
+.sd-steps i { width: 9px; border-radius: 3px; background: var(--graph-soft); }
+.sd-steps .on { background: var(--tag-color); }
 
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

@@ -8,11 +8,11 @@
  * one wrong.
  */
 import { computed, ref, watch } from 'vue'
-import {
-	NButton, NCheckbox, NCheckboxGroup, NDatePicker, NInputNumber, NSelect, NSpace, useMessage,
-} from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { addDays, format, parseISO, startOfWeek } from 'date-fns'
 import CustomModal from './CustomModal.vue'
+import NumField from './NumField.vue'
+import PlanWeeks from './charts/PlanWeeks.vue'
 import { db } from '@/db'
 import {
 	buildPlan, placeGymSessions, planProblems, planSessions, PHASE_LABELS, WEEKDAYS, dayOfWeek,
@@ -43,15 +43,15 @@ const emit = defineEmits<{
 
 const message = useMessage()
 const saving = ref(false)
-const expanded = ref<number | null>(null)
+const week = ref(1)
 
 // ─── form ─────────────────────────────────────────────────────────────────────
 
 const raceId = ref<number | null>(null)
-const startTs = ref<number>(Date.now())
+const startDate = ref(format(new Date(), 'yyyy-MM-dd'))
 const runsPerWeek = ref(4)
-const startKm = ref(30)
-const peakKm = ref(45)
+const startKm = ref<number | null>(30)
+const peakKm = ref<number | null>(45)
 const longRunDay = ref(6)
 const easyOnlyDays = ref<number[]>([])
 
@@ -68,9 +68,6 @@ const gymDays = ref<number[]>([])
 const gymRotation = ref<number[]>([])
 
 const gymTemplates = computed(() => props.templates.filter(t => (t.kind ?? 'gym') === 'gym'))
-const gymTemplateOptions = computed(() =>
-	gymTemplates.value.map(t => ({ label: t.workout_type ? `${t.name} · ${t.workout_type}` : t.name, value: t.id })))
-
 /** The chosen templates, in the order they will be cycled through. */
 const rotationTemplates = computed(() =>
 	gymRotation.value
@@ -83,7 +80,7 @@ const raceOptions = computed(() =>
 		.filter(r => r.date >= format(new Date(), 'yyyy-MM-dd') && r.distance_km)
 		.sort((a, b) => a.date.localeCompare(b.date))
 		.map(r => ({
-			label: `${r.name} · ${r.distance_km} km · ${format(parseISO(r.date), 'd MMM yyyy')}`,
+			label: `${r.name}, ${r.distance_km} km on ${format(parseISO(r.date), 'd MMMM yyyy')}`,
 			value: r.id,
 		})))
 
@@ -103,9 +100,9 @@ function defaultLongRunDay(r: RaceGoal | null): number {
 /** Re-prefill whenever the dialog opens, from the athlete's actual history. */
 watch(() => props.show, open => {
 	if (!open) return
-	expanded.value = null
+	week.value = 1
 	raceId.value = raceOptions.value[0]?.value ?? null
-	startTs.value = Date.now()
+	startDate.value = format(new Date(), 'yyyy-MM-dd')
 	easyOnlyDays.value = [...props.gymDays]
 	gymDays.value = [...props.gymDays]
 	// Default to the whole library in its own order, which for a Push/Pull/Legs
@@ -124,15 +121,15 @@ watch(raceId, () => { longRunDay.value = defaultLongRunDay(race.value) })
 
 const input = computed<PlanInput | null>(() => {
 	const r = race.value
-	if (!r || !r.distance_km) return null
+	if (!r || !r.distance_km || !startDate.value) return null
 	return {
-		startDate: format(new Date(startTs.value), 'yyyy-MM-dd'),
+		startDate: startDate.value,
 		raceDate: r.date,
 		raceName: r.name,
 		distanceM: r.distance_km * 1000,
 		runsPerWeek: runsPerWeek.value,
-		startKm: startKm.value,
-		peakKm: peakKm.value,
+		startKm: startKm.value ?? 0,
+		peakKm: peakKm.value ?? 0,
 		longRunDay: longRunDay.value,
 		easyOnlyDays: easyOnlyDays.value,
 	}
@@ -207,8 +204,21 @@ const energySessions = computed<EnergySession[]>(() => [
 	})),
 ])
 
+/** Days and templates are tapped on and off; templates keep the order they were tapped in. */
+const toggled = (list: number[], v: number) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
+
+const RUN = 'var(--color-running-primary)'
+const columns = computed(() => (plan.value?.weeks ?? []).map((w, i, all) => {
+	const month = (x: typeof w) => format(addDays(parseISO(x.startDate), 6), 'MMM')
+	return {
+		id: w.index, label: `Week ${w.index}, ${PHASE_LABELS[w.phase]}`, value: `${w.targetKm} km`, tick: !i || month(w) !== month(all[i - 1]) ? month(w) : '',
+		blocks: [...w.sessions].sort((a, b) => (b.distanceKm ?? 0) - (a.distanceKm ?? 0)).map((s, k) => ({ size: s.distanceKm ?? 0, color: k ? `color-mix(in srgb, ${RUN} 68%, var(--graph-soft))` : RUN })),
+	}
+}))
+const picked = computed(() => plan.value?.weeks.find(w => w.index === week.value) ?? plan.value?.weeks[0] ?? null)
+
 const weekLabel = (startDate: string) =>
-	`${format(parseISO(startDate), 'd MMM')} – ${format(addDays(parseISO(startDate), 6), 'd MMM')}`
+	`${format(parseISO(startDate), 'd MMM')} to ${format(addDays(parseISO(startDate), 6), 'd MMM')}`
 
 const dayLabel = (date: string) => format(parseISO(date), 'EEE d')
 
@@ -261,268 +271,91 @@ async function create() {
 
 <template>
 	<CustomModal :show="show" title="Build a training plan" @update:show="emit('update:show', $event)">
-		<div v-if="!raceOptions.length" class="bp-empty">
-			<p>A plan needs a race to aim at, with a date and a distance.</p>
-			<router-link to="/goals?focus=races" class="stat-inline-link" @click="emit('update:show', false)">Add a race in Goals &amp; races →</router-link>
-		</div>
+		<template v-if="!raceOptions.length">
+			<p class="bp-note">A plan needs a race to aim at, with a date and a distance.</p>
+			<div class="modal-actions"><router-link to="/goals?focus=races" class="action-button primary" @click="emit('update:show', false)">Add a race</router-link></div>
+		</template>
 
-		<template v-else>
-			<div class="bp-form">
-				<label class="bp-field bp-wide">
-					<span class="bp-lbl">Race</span>
-					<n-select v-model:value="raceId" :options="raceOptions" size="small" />
-				</label>
-
-				<label class="bp-field">
-					<span class="bp-lbl">Start from</span>
-					<n-date-picker v-model:value="startTs" type="date" size="small" />
-				</label>
-
-				<label class="bp-field">
-					<span class="bp-lbl">Long run on</span>
-					<n-select
-						v-model:value="longRunDay"
-						:options="WEEKDAYS.map(d => ({ label: d.label, value: d.value }))"
-						size="small"
-					/>
-				</label>
-
-				<label class="bp-field">
-					<span class="bp-lbl">Runs per week</span>
-					<n-input-number v-model:value="runsPerWeek" :min="2" :max="7" size="small" />
-				</label>
-
-				<label class="bp-field">
-					<span class="bp-lbl">Weekly km now</span>
-					<n-input-number v-model:value="startKm" :min="5" :max="250" size="small" />
-				</label>
-
-				<label class="bp-field">
-					<span class="bp-lbl">Peak weekly km</span>
-					<n-input-number v-model:value="peakKm" :min="5" :max="250" size="small" />
-				</label>
-
-				<div class="bp-field bp-wide">
-					<span class="bp-lbl">Keep hard running off these days</span>
-					<n-checkbox-group v-model:value="easyOnlyDays">
-						<n-space :size="10">
-							<n-checkbox v-for="d in WEEKDAYS" :key="d.value" :value="d.value" :label="d.label.slice(0, 3)" />
-						</n-space>
-					</n-checkbox-group>
-					<span class="bp-hint">Prefilled from the days you usually lift. Easy runs still go here.</span>
-				</div>
-
-				<div v-if="gymTemplateOptions.length" class="bp-field bp-wide bp-gym">
-					<label class="bp-toggle">
-						<input type="checkbox" v-model="includeGym" />
-						<span>Add my gym sessions too</span>
-					</label>
-					<template v-if="includeGym">
-						<span class="bp-lbl">Lift on</span>
-						<n-checkbox-group v-model:value="gymDays">
-							<n-space :size="10">
-								<n-checkbox v-for="d in WEEKDAYS" :key="d.value" :value="d.value" :label="d.label.slice(0, 3)" />
-							</n-space>
-						</n-checkbox-group>
-						<span class="bp-lbl">Rotate through</span>
-						<n-select
-							v-model:value="gymRotation"
-							multiple
-							:options="gymTemplateOptions"
-							size="small"
-							placeholder="Pick your split, in order"
-						/>
-						<span class="bp-hint">
-							Dealt out in the order you pick them and carried across weeks, so a three-session
-							split still comes round properly on a two-lift week. Long-run days are left clear.
-						</span>
-					</template>
-				</div>
+		<div v-else class="form-container">
+			<label class="form-group"><span class="form-legend">Race</span>
+				<select v-model="raceId"><option v-for="r in raceOptions" :key="r.value" :value="r.value">{{ r.label }}</option></select>
+			</label>
+			<div class="form-row">
+				<NumField v-model="startKm" label="Weekly distance now" unit="km" :min="5" :max="250" />
+				<NumField v-model="peakKm" label="At its biggest" unit="km" :min="5" :max="250" />
 			</div>
+			<fieldset class="form-group"><legend class="form-legend bp-legend">Runs a week</legend>
+				<div class="choices days"><button v-for="n in [2, 3, 4, 5, 6, 7]" :key="n" type="button" :aria-pressed="runsPerWeek === n" @click="runsPerWeek = n">{{ n }}</button></div>
+			</fieldset>
+			<fieldset class="form-group"><legend class="form-legend bp-legend">Long run on</legend>
+				<div class="choices days"><button v-for="d in WEEKDAYS" :key="d.value" type="button" :aria-pressed="longRunDay === d.value" :aria-label="d.label" @click="longRunDay = d.value">{{ d.label.slice(0, 3) }}</button></div>
+			</fieldset>
+			<fieldset class="form-group"><legend class="form-legend bp-legend">No hard running on</legend>
+				<div class="choices days"><button v-for="d in WEEKDAYS" :key="d.value" type="button" :aria-pressed="easyOnlyDays.includes(d.value)" :aria-label="d.label" @click="easyOnlyDays = toggled(easyOnlyDays, d.value)">{{ d.label.slice(0, 3) }}</button></div>
+				<span class="field-hint">Filled in from the days you usually lift. Easy runs still go here.</span>
+			</fieldset>
+			<label class="form-group"><span class="form-legend">Start from</span><input v-model="startDate" type="date" /></label>
 
-			<div v-for="p in problems" :key="p.field" class="bp-problem">{{ p.message }}</div>
-
-			<template v-if="plan">
-				<div class="bp-summary">
-					<span><strong>{{ plan.weeks.length }}</strong> weeks</span>
-					<span><strong>{{ sessions.length }}</strong> runs</span>
-					<span v-if="gymPlacements.length"><strong>{{ gymPlacements.length }}</strong> gym</span>
-					<span><strong>{{ plan.totalKm }}</strong> km total</span>
-					<span>peak <strong>{{ plan.peakKm }}</strong> km</span>
-				</div>
-
-				<div v-if="clashes" class="bp-problem warn">
-					{{ clashes }} session{{ clashes === 1 ? '' : 's' }} already exist in this date range. This adds to
-					them rather than replacing them — delete the old plan first if you don't want both.
-				</div>
-
-				<div class="bp-weeks">
-					<div v-for="w in plan.weeks" :key="w.index" class="bp-week">
-						<button class="bp-week-head" @click="expanded = expanded === w.index ? null : w.index">
-							<span class="bp-wk">Wk {{ w.index }}</span>
-							<span class="bp-dates">{{ weekLabel(w.startDate) }}</span>
-							<span class="bp-phase" :class="w.phase">{{ PHASE_LABELS[w.phase] }}</span>
-							<span v-if="w.deload" class="bp-deload">deload</span>
-							<span class="bp-km mono">{{ w.targetKm }} km</span>
-							<span class="bp-caret">{{ expanded === w.index ? '−' : '+' }}</span>
+			<label v-if="gymTemplates.length" class="bp-toggle"><input v-model="includeGym" type="checkbox" />Add my gym sessions too</label>
+			<template v-if="gymTemplates.length && includeGym">
+				<fieldset class="form-group"><legend class="form-legend bp-legend">Lift on</legend>
+					<div class="choices days"><button v-for="d in WEEKDAYS" :key="d.value" type="button" :aria-pressed="gymDays.includes(d.value)" :aria-label="d.label" @click="gymDays = toggled(gymDays, d.value)">{{ d.label.slice(0, 3) }}</button></div>
+				</fieldset>
+				<fieldset class="form-group"><legend class="form-legend bp-legend">In this order</legend>
+					<div class="choices">
+						<button v-for="t in gymTemplates" :key="t.id" type="button" :aria-pressed="gymRotation.includes(t.id)" @click="gymRotation = toggled(gymRotation, t.id)">
+							<template v-if="gymRotation.includes(t.id)">{{ gymRotation.indexOf(t.id) + 1 }}. </template>{{ t.name }}
 						</button>
-						<div v-if="expanded === w.index" class="bp-sessions">
-							<div v-for="(s, i) in weekPreview(w)" :key="s.date + s.name + i" class="bp-session"
-								:class="{ 'bp-session-gym': s.gym }">
-								<span class="bp-day mono">{{ dayLabel(s.date) }}</span>
-								<span class="bp-name">{{ s.name }}</span>
-								<span class="bp-zone">{{ s.tag }}</span>
-								<span class="bp-dist mono">{{ s.meta }}</span>
-							</div>
-						</div>
 					</div>
-				</div>
-
-				<p class="bp-note">
-					Sessions are saved with a zone, not a pace — the actual numbers come from your current
-					fitness every time you look at them, so the plan re-paces itself as you improve.
-				</p>
+					<span class="field-hint">They carry on across weeks, so three sessions still come round properly on two lifting days. Long run days stay clear.</span>
+				</fieldset>
 			</template>
 
-			<div class="bp-actions">
-				<n-button size="small" @click="emit('update:show', false)">Cancel</n-button>
-				<n-button v-if="plan" size="small" :disabled="saving" @click="emit('fuel', energySessions)"
-					title="Daily calories and macros for this plan's training load">
-					Fuel this plan
-				</n-button>
-				<n-button
-					type="primary"
-					size="small"
-					:disabled="!plan || saving"
-					:loading="saving"
-					@click="create"
-				>Add {{ totalToAdd }} sessions to schedule</n-button>
+			<p v-for="p in problems" :key="p.field" class="bp-problem">{{ p.message }}</p>
+
+			<section v-if="plan && picked" class="bp-plan">
+				<h3>{{ plan.weeks.length }} weeks, {{ plan.totalKm }} km</h3>
+				<PlanWeeks v-model="week" :weeks="columns" />
+				<div class="bp-week">
+					<p><strong>Week {{ picked.index }}</strong> {{ weekLabel(picked.startDate) }}, {{ picked.deload ? 'easier on purpose' : `${PHASE_LABELS[picked.phase].toLowerCase()} phase` }}</p>
+					<ul>
+						<li v-for="(s, i) in weekPreview(picked)" :key="s.date + s.name + i" :class="{ gym: s.gym }">
+							<span>{{ dayLabel(s.date) }}</span><strong>{{ s.name }}<small v-if="!s.gym">{{ s.tag }}</small></strong><b>{{ s.meta }}</b>
+						</li>
+					</ul>
+				</div>
+				<p class="bp-note">Sessions are saved with a zone, not a pace. The numbers come from your fitness on the day you look, so the plan gets faster as you do.</p>
+				<p v-if="clashes" class="bp-problem warn">
+					{{ clashes }} session{{ clashes === 1 ? ' is' : 's are' }} already planned in these weeks. This adds to them. Clear the old plan first if you don't want both.
+				</p>
+			</section>
+
+			<div class="modal-actions">
+				<button v-if="plan" class="action-button" :disabled="saving" title="Daily calories and macros for this plan" @click="emit('fuel', energySessions)">Fuel this plan</button>
+				<button class="action-button primary" :disabled="!plan || saving" @click="create">{{ saving ? 'Adding' : `Add ${totalToAdd} sessions` }}</button>
 			</div>
-		</template>
+		</div>
 	</CustomModal>
 </template>
 
 <style scoped>
-.bp-empty { text-align: center; padding: 20px 0; color: var(--text-secondary); font-size: 0.88rem; }
-
-.bp-form {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 12px;
-	margin-bottom: 14px;
-}
-.bp-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.bp-wide { grid-column: 1 / -1; }
-.bp-lbl {
-	font-size: 0.74rem;
-	
-	color: var(--text-muted);
-}
-.bp-hint { font-size: 0.72rem; color: var(--text-muted); }
-
-.bp-gym {
-	gap: 8px;
-	padding: 10px 12px;
-	border: 1px solid var(--border-color);
-	border-radius: var(--radius-sm);
-	background: var(--surface-2);
-}
-.bp-toggle {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-size: 0.82rem;
-	color: var(--text-color);
-	cursor: pointer;
-}
-
-.bp-problem {
-	font-size: 0.8rem;
-	line-height: 1.5;
-	padding: 8px 11px;
-	border-radius: var(--radius-sm);
-	background: var(--danger-soft);
-	color: var(--danger-color);
-	margin-bottom: 10px;
-}
-.bp-problem.warn { background: var(--warning-soft); color: var(--warning-color); }
-
-.bp-summary {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 16px;
-	padding: 10px 12px;
-	margin-bottom: 12px;
-	border-radius: var(--radius-sm);
-	background: var(--surface-2);
-	font-size: 0.8rem;
-	color: var(--text-secondary);
-}
-.bp-summary strong { color: var(--text-color); font-family: var(--font-mono); }
-
-.bp-weeks {
-	border: 1px solid var(--border-color);
-	border-radius: var(--radius-sm);
-	overflow: hidden;
-	max-height: 320px;
-	overflow-y: auto;
-}
-.bp-week + .bp-week { border-top: 1px solid var(--border-subtle); }
-.bp-week-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 100%;
-	padding: 8px 12px;
-	background: transparent;
-	border: none;
-	color: var(--text-color);
-	font: inherit;
-	font-size: 0.82rem;
-	cursor: pointer;
-	text-align: left;
-}
-.bp-week-head:hover { background: var(--surface-hover); }
-.bp-wk { color: var(--text-muted); font-size: 0.72rem; width: 38px; flex-shrink: 0; }
-.bp-dates { color: var(--text-secondary); font-size: 0.76rem; }
-.bp-phase {
-	font-size: 0.72rem;
-	text-transform: capitalize;
-	padding: 1px 7px;
-	border-radius: 999px;
-	background: var(--surface-2);
-	color: var(--text-secondary);
-}
-.bp-phase.peak { background: var(--primary-soft); color: var(--primary-color); }
-.bp-phase.taper { background: var(--color-running-soft); color: var(--color-running-primary); }
-.bp-deload { font-size: 0.72rem; color: var(--text-muted); }
-.bp-km { margin-left: auto; font-size: 0.78rem; }
-.bp-caret { color: var(--text-muted); width: 10px; text-align: center; }
-
-.bp-sessions { padding: 2px 12px 8px 60px; }
-.bp-session {
-	display: grid;
-	grid-template-columns: 60px 1fr auto auto;
-	gap: 10px;
-	padding: 3px 0;
-	font-size: 0.76rem;
-	color: var(--text-secondary);
-	align-items: baseline;
-}
-.bp-day { color: var(--text-muted); }
-.bp-name { color: var(--text-color); }
-.bp-zone { color: var(--primary-color); font-size: 0.72rem; }
-.bp-session-gym .bp-zone { color: var(--color-gym-primary); }
-.bp-dist { color: var(--text-muted); }
-
-.bp-note { font-size: 0.76rem; line-height: 1.5; color: var(--text-muted); margin: 10px 0 0; }
-
-.bp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-
-@media (max-width: 600px) {
-	.bp-form { grid-template-columns: 1fr 1fr; }
-	.bp-sessions { padding-left: 12px; }
-	.bp-session { grid-template-columns: 52px 1fr auto; }
-	.bp-zone { display: none; }
-}
+.bp-legend { margin-bottom: 7px; }
+.days { flex-wrap: nowrap; }
+.days button { flex: 1; min-width: 0; padding: 0; }
+.bp-toggle { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 650; cursor: pointer; }
+.bp-toggle input { width: 20px; height: 20px; accent-color: var(--primary-color); }
+.bp-problem { margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--danger-soft); font-size: 0.94rem; line-height: 1.5; }
+.bp-problem.warn { background: var(--warning-soft); }
+.bp-plan { display: flex; flex-direction: column; gap: 16px; }
+.bp-plan h3 { margin: 6px 0 0; font-size: 1.6rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; }
+.bp-week p { margin: 0 0 6px; color: var(--text-secondary); }
+.bp-week p strong { margin-right: 4px; color: var(--text-color); }
+.bp-week ul { list-style: none; margin: 0; padding: 0; }
+.bp-week li { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 9px 0; }
+.bp-week li + li { border-top: 1px solid var(--border-color); }
+.bp-week li span, .bp-week small { color: var(--text-secondary); font-size: 0.9rem; }
+.bp-week li strong { font-weight: 650; }
+.bp-week small { margin-left: 8px; font-weight: 500; }
+.bp-week b { font-weight: 750; color: var(--color-running-ink, var(--text-color)); }
+.bp-note { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--text-secondary); }
 </style>

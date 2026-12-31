@@ -1,26 +1,12 @@
 <script setup lang="ts">
 /**
- * An activity's sensor streams as stacked tracks over one time axis.
- *
- * The old chart put heart rate and pace on a single plot with a y-axis on each
- * side, so you had to work out which line belonged to which scale. Here each
- * stream gets its own strip, with its own scale and units, lined up on the same
- * elapsed time — read down the page to see how pace and heart rate moved
- * together. One crosshair runs through every strip, and the tooltip reads all
- * of them at that moment.
- *
- * Drawn with D3 as SVG: imports keep at most 900 samples per stream
- * (MAX_STREAM_POINTS), well within what SVG draws smoothly.
+ * A recording as rows of columns over one clock: pace, heart rate, climb. Each
+ * row has its own scale, and pointing at a moment reads every row at once.
  */
-import { computed, ref } from 'vue'
-import { pointer, select } from 'd3-selection'
-import { scaleLinear, type ScaleLinear } from 'd3-scale'
-import { axisBottom, axisLeft } from 'd3-axis'
-import { area, curveMonotoneX, line } from 'd3-shape'
-import { bisector } from 'd3-array'
-import { chartTooltip, paddedDomain, type TipRow } from './charts'
-import { DRAW_MS, drawLineIn, frame, hitArea, layer, useChartTip, useRedraw, type DrawMode, type Sel } from './draw'
-import { useChartWidth, useInView } from './motion'
+import { computed } from 'vue'
+import { fmtSecs } from '@/utils/analysis'
+import PlotBox from './PlotBox.vue'
+import { useScrub } from './scrub'
 
 export interface StreamTrack {
 	key: string
@@ -30,175 +16,78 @@ export interface StreamTrack {
 	/** One value per `time` sample. */
 	values: (number | null)[]
 	format: (v: number) => string
-	/** Smaller values draw higher — pace, where faster should look like up. */
+	/** Smaller values draw taller: pace, where faster should look like more. */
 	reverse?: boolean
-	/** Fill under the line. */
-	area?: boolean
-	/** Summary shown in the strip header, e.g. "avg 148". */
-	summary?: string
-	/**
-	 * Bridge missing values instead of breaking the line. On for streams the
-	 * device samples sparsely — heart rate especially — where a break means
-	 * "nothing logged this second", not "nothing happened".
-	 */
+	/** Said when no moment is pointed at. */
+	summary: string
+	note?: string
+	/** Hold the last value through gaps, for sensors that only write now and then. */
 	connectGaps?: boolean
 }
+const props = defineProps<{ time: number[]; tracks: StreamTrack[] }>()
 
-const props = withDefaults(defineProps<{
-	time: number[]
-	tracks: StreamTrack[]
-	trackHeight?: number
-}>(), {
-	trackHeight: 120,
-})
+const COLS = 72
+const from = computed(() => props.time[0] ?? 0)
+const span = computed(() => Math.max(1, (props.time[props.time.length - 1] ?? 1) - from.value))
+const cols = computed(() => Math.max(1, Math.min(COLS, props.time.length)))
+const { at, on } = useScrub(() => cols.value)
 
-const ok = (v: number | null | undefined): v is number => v !== null && v !== undefined && Number.isFinite(v)
-
-const xDomain = computed<[number, number]>(() => [props.time[0] ?? 0, props.time[props.time.length - 1] ?? 1])
-
-function fmtElapsed(secs: number) {
-	const h = Math.floor(secs / 3600)
-	const m = Math.floor((secs % 3600) / 60)
-	const s = Math.round(secs % 60)
-	return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
-}
-
-/** Round minute marks for the time axis, about six of them. */
-const timeTicks = computed(() => {
-	const [a, b] = xDomain.value
-	const span = b - a
-	const steps = [60, 120, 300, 600, 900, 1200, 1800, 3600]
-	const step = steps.find(s => span / s <= 6) ?? 3600
-	const out: number[] = []
-	for (let t = Math.ceil(a / step) * step; t <= b; t += step) out.push(t)
-	return out
-})
-
-function yDomain(tr: StreamTrack): [number, number] {
-	const vals = tr.values.filter(ok)
-	// Trim the extreme 1% each side so a GPS spike or a stop doesn't flatten the
-	// strip — but only once there are enough samples for a percentile to mean
-	// something, otherwise a short strip trims away its own real extremes.
-	const sorted = [...vals].sort((p, q) => p - q)
-	const trim = sorted.length >= 50
-	const lo = trim ? sorted[Math.floor(sorted.length * 0.01)] : sorted[0]
-	const hi = trim ? sorted[Math.ceil(sorted.length * 0.99) - 1] : sorted[sorted.length - 1]
-	return paddedDomain(lo === undefined ? [] : [lo, hi], 0.1) ?? [0, 1]
-}
-
-const domains = computed(() => props.tracks.map(yDomain))
-
-function ariaLabel(tr: StreamTrack) {
-	const v = tr.values.filter(ok)
-	if (!v.length) return `${tr.label}: no data`
-	const range = `${tr.format(Math.min(...v))} to ${tr.format(Math.max(...v))} ${tr.unit}`
-	return `${tr.label} over ${fmtElapsed(xDomain.value[1] - xDomain.value[0])}: ${range}.${tr.summary ? ` ${tr.summary}.` : ''}`
-}
-
-// ─── drawing ──────────────────────────────────────────────────────────────────
-
-const box = ref<HTMLDivElement>()
-const tipRef = ref<HTMLDivElement>()
-const svgEls: (SVGSVGElement | null)[] = []
-const width = useChartWidth(box)
-const shown = useInView(box)
-const tip = useChartTip(box, tipRef)
-
-type Strip = { x: ScaleLinear<number, number>; y: ScaleLinear<number, number>; plot: SVGGElement }
-let strips: Strip[] = []
-
-function draw(mode: DrawMode) {
-	const W = width.value
-	strips = []
-	if (!W || !props.time.length) { svgEls.forEach(s => s && select(s).selectAll('*').remove()); return }
-	// Every strip gets the left margin of the widest label anywhere, so they line up.
-	const allLabels = props.tracks.flatMap((tr, i) => scaleLinear().domain(domains.value[i]).ticks(3).map(tr.format))
-	const lastIndex = props.tracks.length - 1
-
-	props.tracks.forEach((tr, i) => {
-		const el = svgEls[i]
-		if (!el) return
-		const svg: Sel = select(el)
-		const { root, iw, ih } = frame(svg, W, props.trackHeight, allLabels)
-		const x = scaleLinear().domain(xDomain.value).range([0, iw])
-		const y = scaleLinear().domain(domains.value[i]).range(tr.reverse ? [0, ih] : [ih, 0])
-
-		layer(root, 'vc-y vc-axis')
-			.call(axisLeft(y).ticks(3).tickFormat(v => tr.format(+v)).tickSize(-iw).tickPadding(8))
-		layer(root, 'vc-x vc-axis vc-gx').attr('transform', `translate(0,${ih})`)
-			.call(axisBottom(x).tickValues(timeTicks.value).tickFormat(v => (i === lastIndex ? fmtElapsed(+v) : ''))
-				.tickSize(-ih).tickPadding(9))
-
-		const clipId = `vc-st-${tr.key}-${i}`
-		svg.selectAll('defs').data([0]).join('defs')
-			.selectAll('clipPath').data([0]).join('clipPath').attr('id', clipId)
-			.selectAll('rect').data([0]).join('rect').attr('width', iw).attr('height', ih)
-		const plot = layer(root, 'vc-plot').attr('clip-path', `url(#${clipId})`)
-
-		const pts = props.time.map((t, k) => [t, tr.values[k]] as [number, number | null])
-		const drawn = tr.connectGaps ? pts.filter(p => ok(p[1])) : pts
-		const defined = (p: [number, number | null]) => ok(p[1])
-
-		const fill = plot.selectAll<SVGPathElement, number>('path.vc-st-area').data(tr.area ? [0] : []).join('path')
-			.attr('class', 'vc-st-area').style('fill', tr.color)
-			.attr('d', area<[number, number | null]>().x(p => x(p[0])).y0(ih).y1(p => y(p[1]!)).defined(defined).curve(curveMonotoneX)(drawn) ?? '')
-		if (mode === 'enter') fill.style('opacity', 0).transition().delay(DRAW_MS * 0.5).duration(500).style('opacity', 0.12)
-		else fill.style('opacity', 0.12)
-
-		const path = layer(plot, 'vc-lines').selectAll<SVGPathElement, number>('path').data([0]).join('path')
-			.style('stroke', tr.color).attr('stroke-width', 1.6)
-			.attr('d', line<[number, number | null]>().x(p => x(p[0])).y(p => y(p[1]!)).defined(defined).curve(curveMonotoneX)(drawn) ?? '')
-		if (mode === 'enter') drawLineIn(path)
-
-		hitArea(root, iw, ih, showTip, tip.leave)
-			.selectAll('line').data([0]).join('line').attr('y1', 0).attr('y2', ih)
-		strips[i] = { x, y, plot: root.node() as SVGGElement }
+const rows = computed(() => props.tracks.map(tr => {
+	const sum = new Array<number>(cols.value).fill(0), n = new Array<number>(cols.value).fill(0)
+	props.time.forEach((t, i) => {
+		const v = tr.values[i]
+		if (v === null || v === undefined || !Number.isFinite(v)) return
+		const k = Math.min(cols.value - 1, Math.floor(((t - from.value) / span.value) * cols.value))
+		sum[k] += v; n[k]++
 	})
-}
+	const v: (number | null)[] = sum.map((s, k) => (n[k] ? s / n[k] : null))
+	if (tr.connectGaps) for (let k = 1; k < v.length; k++) v[k] ??= v[k - 1]
+	// One stop or satellite slip must not flatten the rest: the outer 2% only sets how tall, never whether.
+	const s = v.filter((x): x is number => x !== null).sort((a, b) => a - b), cut = s.length > 30 ? Math.ceil(s.length * 0.02) : 0
+	const lo = s[cut] ?? 0, hi = s[s.length - 1 - cut] ?? 1
+	const share = (x: number) => Math.max(0, Math.min(1, hi > lo ? (x - lo) / (hi - lo) : 0.5))
+	return { tr, v, tall: v.map(x => (x === null ? 0 : 0.16 + 0.84 * (tr.reverse ? 1 - share(x) : share(x)))) }
+}))
 
-function showTip(ev: PointerEvent) {
-	const from = strips.find(s => s.plot.contains(ev.target as Node))
-	if (!from || !props.time.length) return
-	const [mx] = pointer(ev, from.plot)
-	const k = bisector<number, number>(t => t).center(props.time, from.x.invert(mx))
-	const t = props.time[k]
-	const rows: TipRow[] = []
-	props.tracks.forEach((tr, i) => {
-		const s = strips[i]
-		if (!s) return
-		const v = tr.values[k]
-		const px = s.x(t)
-		const cross = select(s.plot).select('.vc-cross').style('display', null)
-		cross.select('line').attr('x1', px).attr('x2', px)
-		cross.selectAll('circle').data(ok(v) ? [v] : []).join('circle')
-			.attr('r', 3.5).attr('cx', px).attr('cy', d => s.y(d)).style('fill', tr.color)
-		if (ok(v)) rows.push({ label: tr.label, value: `${tr.format(v)} ${tr.unit}`, color: tr.color, line: true })
-	})
-	tip.show(ev, rows.length ? chartTooltip(fmtElapsed(t), rows) : '')
+const moment = computed(() => (at.value === null ? null : fmtSecs(Math.round(((at.value + 0.5) / cols.value) * span.value))))
+const reading = (r: (typeof rows.value)[number]) => {
+	if (at.value === null) return r.tr.summary
+	const v = r.v[at.value]
+	return v === null ? 'no reading' : r.tr.format(v)
 }
-
-useRedraw(box, shown, [width, () => props.trackHeight], [() => props.time, () => props.tracks],
-	mode => { tip.hide(); draw(mode === 'update' ? 'instant' : mode) })
+/** Round marks along the clock, about five of them. */
+const ticks = computed(() => {
+	const step = [60, 120, 300, 600, 900, 1200, 1800, 3600, 7200].find(s => span.value / s <= 6) ?? 10800
+	return Array.from({ length: Math.floor(span.value / step) + 1 }, (_, i) => i * step).filter(t => t / span.value < 0.95)
+})
 </script>
 
 <template>
-	<div ref="box" class="stream-tracks vc-box">
-		<div v-for="(tr, i) in tracks" :key="tr.key" class="st-track">
-			<div class="st-head">
-				<span class="st-label"><i :style="{ background: tr.color }"></i>{{ tr.label }}</span>
-				<span v-if="tr.summary" class="st-summary mono">{{ tr.summary }}</span>
-			</div>
-			<svg :ref="el => (svgEls[i] = el as SVGSVGElement | null)" class="vc-svg" role="img" :aria-label="ariaLabel(tr)"
-				:style="{ height: trackHeight + 'px' }" />
-		</div>
-		<div ref="tipRef" class="vc-tip-box" hidden aria-hidden="true" />
+	<div class="st">
+		<section v-for="(r, i) in rows" :key="r.tr.key">
+			<header>
+				<h3>{{ r.tr.label }}</h3>
+				<p><b>{{ reading(r) }}</b> {{ r.tr.unit }}<span>{{ moment ? `at ${moment}` : r.tr.note }}</span></p>
+			</header>
+			<PlotBox v-slot="s" :height="i ? 92 : 132">
+				<svg role="img" :tabindex="i ? undefined : 0" :aria-label="`${r.tr.label}, ${r.tr.summary} ${r.tr.unit}`" v-on="on">
+					<rect width="100%" height="100%" fill="transparent" />
+					<rect v-for="(h, k) in r.tall" :key="k" class="grow col" :class="{ dim: at !== null && at !== k }" :style="{ '--d': `${k * 0.006}s` }"
+						:x="(k / cols) * s.w + 0.75" :width="Math.max(1, s.w / cols - 1.5)" :y="s.h - h * s.h" :height="h * s.h" :rx="Math.min(3, s.w / cols / 3)" :fill="r.tr.color" />
+				</svg>
+			</PlotBox>
+		</section>
+		<div class="clock" aria-hidden="true"><span v-for="t in ticks" :key="t" :style="{ left: `${(t / span) * 100}%` }">{{ t ? fmtSecs(t) : 'Start' }}</span></div>
 	</div>
 </template>
 
 <style scoped>
-.stream-tracks { display: flex; flex-direction: column; gap: 10px; }
-.st-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
-.st-label { display: inline-flex; align-items: center; gap: 7px; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
-.st-label i { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
-.st-summary { font-size: 0.72rem; color: var(--text-muted); }
+.st { display: flex; flex-direction: column; gap: 22px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; margin-bottom: 10px; }
+h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+header p { margin: 0; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+header b { font-size: 1.6rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; color: var(--text-color); }
+header p span { margin-left: 10px; }
+.clock { position: relative; height: 1.3em; margin-top: -14px; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); }
+.clock span { position: absolute; white-space: nowrap; }
 </style>

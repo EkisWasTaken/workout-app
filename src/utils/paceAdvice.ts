@@ -139,7 +139,7 @@ export function sessionPace(workout: Workout, sources: PaceSources): SessionPace
 	const zone = paceTable(sources.currentVdot).find(z => z.key === key)!
 	const cap = key === 'easy' || key === 'recovery' ? sources.easyHrCap : null
 	return {
-		zone: cap ? `${zone.label} · under ${cap} bpm` : zone.label,
+		zone: cap ? `${zone.label}, under ${cap} bpm` : zone.label,
 		value: fmtPaceRange(zone),
 		basis: 'fitness',
 		explain: `From your current fitness (VDOT ${sources.currentVdot}) — the pace you can absorb today, not a goal pace.`,

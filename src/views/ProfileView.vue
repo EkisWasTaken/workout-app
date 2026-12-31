@@ -123,33 +123,19 @@
 				<!-- Account: sign out, password, email, delete -->
 				<AccountCard />
 
-				<!-- Appearance. The sidebar carries the same toggle, but there is no
-				     sidebar on a phone, so this is where it lives there. -->
+				<!-- Appearance. The top bar has the same picker. -->
 				<n-card bordered class="settings-card">
 					<template #header><span class="card-title">Appearance</span></template>
 					<div class="account-row">
 						<div class="account-info">
 							<span class="account-label">Theme</span>
 							<span class="appearance-note">
-								Warm charcoal or warm paper. Saved on this device; until you pick one it
-								follows your system setting.
+								Applies straight away and is saved on this device. Until you pick one it follows your
+								system's light or dark setting.
 							</span>
 						</div>
-						<div class="theme-choice" role="radiogroup" aria-label="Theme">
-							<button
-								v-for="opt in THEME_OPTIONS"
-								:key="opt.value"
-								class="theme-opt"
-								:class="{ on: theme === opt.value }"
-								role="radio"
-								:aria-checked="theme === opt.value"
-								@click="setTheme(opt.value)"
-							>
-								<n-icon :component="opt.icon" />
-								<span>{{ opt.label }}</span>
-							</button>
-						</div>
 					</div>
+					<ThemePicker class="theme-picker" />
 					<div class="account-row">
 						<div class="account-info">
 							<span class="account-label">Animations</span>
@@ -175,7 +161,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { NCard, NInput, NButton, NFormItem, NSelect, useMessage, NIcon } from 'naive-ui'
-import { MoonOutline, SunnyOutline, WarningOutline } from '@vicons/ionicons5'
+import { WarningOutline } from '@vicons/ionicons5'
 import { MISSING_GOALS_COLUMNS } from '@/db'
 import { settings, pendingMigration, saveSettings, hydrateSettings, bodyStats } from '@/settings'
 import { currentWeightKg, hrSettings, loaded as statsLoaded, loadStats } from '@/stats'
@@ -184,13 +170,8 @@ import {
 } from '@/utils/energy'
 import AccountCard from '@/components/AccountCard.vue'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
-import { setTheme, theme, type ThemeName } from '@/theme'
+import ThemePicker from '@/components/theme/ThemePicker.vue'
 import { animationsOn, setAnimations } from '@/components/charts/motion'
-
-const THEME_OPTIONS: { value: ThemeName; label: string; icon: any }[] = [
-	{ value: 'light', label: 'Light', icon: SunnyOutline },
-	{ value: 'dark', label: 'Dark', icon: MoonOutline },
-]
 
 const message = useMessage()
 const saving = ref(false)
@@ -366,6 +347,8 @@ onMounted(async () => {
 .hr-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 480px) { .hr-row { grid-template-columns: 1fr; gap: 0; } }
 .appearance-note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; max-width: 52ch; }
+
+.theme-picker { margin: 12px 0 18px; }
 
 .theme-choice {
 	display: inline-flex;

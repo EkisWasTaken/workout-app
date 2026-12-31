@@ -287,6 +287,8 @@ export interface MealEntry {
 
 export type AddMealEntryPayload = Omit<MealEntry, 'id'>;
 
+export type FoodCategory = 'protein' | 'dairy' | 'grains' | 'plants' | 'fats' | 'snacks' | 'drinks' | 'sport' | 'other';
+
 /** A food in your own library. Nutrition is per 100 g, as on a packet. */
 export interface FoodItem {
 	id: number;
@@ -299,6 +301,8 @@ export interface FoodItem {
 	serving_g?: number | null;
 	/** What one serving is called: "egg", "scoop", "slice". */
 	serving_name?: string | null;
+	/** Only when you chose one; otherwise it is worked out from the name. */
+	category?: FoodCategory | null;
 }
 
 export type FoodItemPayload = Omit<FoodItem, 'id'>;

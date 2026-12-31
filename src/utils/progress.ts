@@ -538,7 +538,7 @@ function slowProgress(long: LongTrend | null, higherIsBetter: boolean): string |
 }
 
 function sampleBasis(noun: string, cur: number, prev: number) {
-	return `median of ${plural(cur, noun)} · ${prev} in the 28 days before`
+	return `median of ${plural(cur, noun)}, against ${prev} in the 28 days before`
 }
 
 function thinNote(noun: string, cur: number, prev: number, need = MIN_SAMPLES) {
@@ -781,6 +781,13 @@ export interface TrainingLoad {
 	estimated: number
 }
 
+/**
+ * Form in one word. The thresholds follow the usual TSB reading: comfortably
+ * positive means rested, deeply negative means you're digging a hole.
+ */
+export const formLabelOf = (form: number): TrainingLoad['formLabel'] =>
+	form > 5 ? 'fresh' : form >= -10 ? 'neutral' : form >= -25 ? 'building' : 'strained'
+
 /** A session with no heart-rate recording, given a load from its effort rating. */
 export interface EstimatedLoad {
 	day: string   // yyyy-MM-dd
@@ -859,13 +866,9 @@ export function trainingLoad(
 	const warmingUp = first > addDays(today, -(LOAD_WARMUP_DAYS + PERIOD_DAYS))
 	const fitnessPrev = prevIdx >= 0 && !warmingUp ? series[prevIdx].fitness : null
 
-	// Form thresholds follow the usual TSB reading: comfortably positive means
-	// rested, deeply negative means you're digging a hole.
 	const form = last.form
-	const formLabel: TrainingLoad['formLabel'] =
-		form > 5 ? 'fresh' : form >= -10 ? 'neutral' : form >= -25 ? 'building' : 'strained'
 
-	return { series, fitness: last.fitness, fatigue: last.fatigue, form, fitnessPrev, formLabel, warmingUp, sessions, estimated: estimatedCount }
+	return { series, fitness: last.fitness, fatigue: last.fatigue, form, fitnessPrev, formLabel: formLabelOf(form), warmingUp, sessions, estimated: estimatedCount }
 }
 
 // ─── gym ──────────────────────────────────────────────────────────────────────
@@ -1066,7 +1069,7 @@ export function bikeProgress(input: BikeInputs): SportProgress {
 		previous: s.previous,
 		trend: s.trend,
 		longTrend: s.long,
-		basis: `estimated · ${sampleBasis('ride', s.cur.length, s.prev.length)}`,
+		basis: `estimated, ${sampleBasis('ride', s.cur.length, s.prev.length)}`,
 		format: v => String(Math.round(v)),
 		formatDelta: v => String(Math.round(v)),
 		verdict: { kind: 'samples', current: s.cur, previous: s.prev, minRel: 0.02 },

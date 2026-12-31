@@ -21,31 +21,6 @@ export function pickMainGoal(targets: Target[], today: string, chosen?: string |
 
 const at = (date: string) => parseISO(date).getTime()
 
-/**
- * Where fitness has been, the straight line from today to what the goal needs,
- * and the races that fall along the way.
- */
-export function goalPath(line: BestPoint[], current: number, goal: Dated, today: string, others: Target[] = []) {
-	const now = at(today), end = at(goal.date)
-	const actual = [
-		...line.filter(p => at(p.date) < now).map(p => ({ x: at(p.date), y: p.vdot })),
-		{ x: now, y: current },
-	]
-	const onPath = (x: number) => current + (goal.neededVdot - current) * ((x - now) / Math.max(1, end - now))
-	const milestones = others
-		.filter((t): t is Dated => !!t.date && t.key !== goal.key && t.date > today && t.date < goal.date)
-		.map(t => ({ x: at(t.date), y: Math.round(onPath(at(t.date)) * 10) / 10, note: t.name, emphasis: true }))
-	// A value on every row the chart will have (the fill ends 1 ms after today), so the
-	// dashed line is never broken and redrawn as a solid "gap".
-	const path = [
-		{ x: now, y: current },
-		{ x: now + 1, y: current },
-		...milestones.map(m => ({ x: m.x, y: m.y })),
-		{ x: end, y: goal.neededVdot },
-	].sort((a, b) => a.x - b.x)
-	return { actual, path, milestones }
-}
-
 const DAY = 86_400_000
 const median = (v: number[]) => {
 	const s = [...v].sort((a, b) => a - b)
@@ -76,8 +51,6 @@ export function estimatedFitness(line: BestPoint[], pace: { date: string; paceSe
 }
 
 const LADDER: Record<string, number> = { '1 km': 1000, '5 km': 5000, '10 km': 10000, 'Half marathon': 21097.5, Marathon: 42195 }
-/** Goal sits at this share of the track, so beating it still has room to show. */
-const GOAL_AT = 85
 
 /** Your best times at each distance against what the goal's fitness would run there. */
 export function effortLadder(bests: { name: string; current: number | null }[], neededVdot: number) {
@@ -85,7 +58,7 @@ export function effortLadder(bests: { name: string; current: number | null }[], 
 		.filter((b): b is { name: string; current: number } => b.current !== null && b.name in LADDER)
 		.map(b => {
 			const goalSecs = raceTimeFromVdot(neededVdot, LADDER[b.name])
-			return { name: b.name, secs: b.current, goalSecs, gapSecs: b.current - goalSecs, fillPct: Math.min(100, (goalSecs / b.current) * GOAL_AT) }
+			return { name: b.name, secs: b.current, goalSecs, gapSecs: b.current - goalSecs }
 		})
 }
 

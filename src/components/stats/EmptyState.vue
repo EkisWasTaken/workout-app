@@ -29,7 +29,7 @@ defineProps<{
 		<p v-if="body" class="es-body">{{ body }}</p>
 		<slot />
 		<router-link v-if="actionLabel && actionTo" :to="actionTo" class="es-action">
-			{{ actionLabel }} →
+			{{ actionLabel }}
 		</router-link>
 	</div>
 </template>

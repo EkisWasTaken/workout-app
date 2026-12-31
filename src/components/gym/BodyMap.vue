@@ -17,7 +17,7 @@ const level = (m: Muscle | null) => {
 }
 const label = (m: Muscle | null, part: string) => {
 	const x = m ? byName.value.get(m) : undefined
-	return x ? `${part}: ${x.sets} sets this week, aim ${x.target[0]}–${x.target[1]}` : part
+	return x ? `${part}: ${x.sets} sets done this week, aim ${x.target[0]}–${x.target[1]}` : part
 }
 
 type Seg = { m: Muscle | null; part: string; x: number; y: number; w: number; h: number; r?: number }

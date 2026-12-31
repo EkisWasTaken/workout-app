@@ -26,6 +26,8 @@ create table if not exists public.food_items (
 -- Servings, so a food can be logged as "2 eggs" instead of by weight.
 alter table public.food_items add column if not exists serving_g real check (serving_g is null or (serving_g > 0 and serving_g <= 5000));
 alter table public.food_items add column if not exists serving_name text check (serving_name is null or char_length(serving_name) between 1 and 40);
+-- Your own choice of category. Empty means the app works it out from the name.
+alter table public.food_items add column if not exists category text check (category is null or category in ('protein', 'dairy', 'grains', 'plants', 'fats', 'snacks', 'drinks', 'sport', 'other'));
 create index if not exists food_items_user on public.food_items (user_id, name);
 
 create table if not exists public.saved_meals (

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * Home: today's training, then progress broken out by sport.
+ * Home is today and this week. With a ?tab= it is Progress: one overview, then a
+ * tab per sport. Two places in the menu, one view, because they share all their data.
  *
  * This page used to be one 2,000-line component holding every chart in the app
  * behind three tabs (Today / Goals / Trends), where "Goals" rendered nothing at
@@ -13,9 +14,10 @@ import {
 	computed, defineAsyncComponent, nextTick, onActivated, onMounted, onUnmounted, ref, watch,
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useResizeObserver } from '@vueuse/core'
 import { NIcon, useMessage } from 'naive-ui'
 import {
-	AddOutline, ChevronForwardOutline, CloudUploadOutline,
+	CheckmarkCircle, ChevronForwardOutline, CloudUploadOutline,
 	FlagOutline, FlameOutline, TrophyOutline, WalkOutline, WarningOutline,
 } from '@vicons/ionicons5'
 import {
@@ -24,6 +26,7 @@ import {
 } from 'date-fns'
 // Only one sport tab is ever on screen, and each drags in its own charts — so
 // they load on demand rather than bloating the initial bundle.
+const ProgressTab = defineAsyncComponent(() => import('./home/ProgressTab.vue'))
 const FitnessTab = defineAsyncComponent(() => import('./home/FitnessTab.vue'))
 const RunningTab = defineAsyncComponent(() => import('./home/RunningTab.vue'))
 const GymTab = defineAsyncComponent(() => import('./home/GymTab.vue'))
@@ -57,6 +60,8 @@ import {
 import { weekReview } from '@/utils/weekReview'
 import { endOfDay } from 'date-fns'
 import { useFuelPlan } from '@/fuel'
+import { goal } from '@/goalEstimate'
+import type { Macros } from '@/utils/energy'
 import FuelDayCard from '@/components/FuelDayCard.vue'
 import WeekFuelReview from '@/components/WeekFuelReview.vue'
 import type { Workout } from '@/types'
@@ -72,10 +77,11 @@ const fmt = (n: number) => {
 
 // ─── tabs ─────────────────────────────────────────────────────────────────────
 
-type TabKey = 'today' | 'fitness' | 'running' | 'gym' | 'bike' | 'body'
+type TabKey = 'today' | 'progress' | 'fitness' | 'running' | 'gym' | 'bike' | 'body'
 
+/** Progress's own tabs; Home itself has none. */
 const tabs = computed(() => [
-	{ key: 'today' as TabKey, label: 'Today' },
+	{ key: 'progress' as TabKey, label: 'Overview' },
 	// Cross-sport: the load model counts every session, so it sits before the sports.
 	{ key: 'fitness' as TabKey, label: 'Fitness' },
 	...sportTabs.value.map(s => ({ key: s.key as TabKey, label: s.label })),
@@ -92,7 +98,7 @@ const tab = computed<TabKey>(() => {
 })
 
 function setTab(key: TabKey) {
-	router.replace({ query: { ...route.query, tab: key === 'today' ? undefined : key } })
+	router.replace({ query: { ...route.query, tab: key } })
 }
 
 // ─── header ───────────────────────────────────────────────────────────────────
@@ -105,7 +111,7 @@ const greeting = computed(() => {
 	if (h < 18) return 'Good afternoon'
 	return 'Good evening'
 })
-const todayLabel = computed(() => format(today.value, 'EEEE, d MMMM'))
+const todayLabel = computed(() => format(today.value, 'EEEE d MMMM'))
 const todayStr = computed(() => format(today.value, 'yyyy-MM-dd'))
 
 const weekStart = computed(() => startOfWeek(today.value, { weekStartsOn: 1 }))
@@ -219,6 +225,25 @@ const todayState = computed<'empty' | 'rest' | 'sessions'>(() => {
 	if (todaysWorkouts.value.every(w => sportOf(w) === 'rest')) return 'rest'
 	return 'sessions'
 })
+/** The run or ride leads the page; the gym sits beside it. */
+const daySessions = computed(() => todaysWorkouts.value
+	.filter(w => sportOf(w) !== 'rest')
+	.sort((a, b) => Number(isDistanceSport(sportOf(b))) - Number(isDistanceSport(sportOf(a)))
+		|| (a.isCompleted ?? 0) - (b.isCompleted ?? 0)))
+
+/** What comes after today, for a day with nothing left to do. */
+const nextUp = computed(() => {
+	const w = workouts.value
+		.filter(x => x.date > todayStr.value && x.isCompleted !== 1 && sportOf(x) !== 'rest')
+		.sort((a, b) => a.date.localeCompare(b.date))[0]
+	if (!w) return null
+	const days = differenceInCalendarDays(parseISO(w.date), startOfDay(today.value))
+	return { w, when: days === 1 ? 'Tomorrow' : days < 7 ? format(parseISO(w.date), 'EEEE') : format(parseISO(w.date), 'd MMMM') }
+})
+/** What the plan says until it is done: a second run that day must not lend this one its distance. */
+const shownKm = (w: Workout) => (w.isCompleted === 1 ? kmOf(w) : w.distance ?? undefined)
+const title = (w: Workout) => w.name.replace(/(\d)\s*x\s*(?=\d)/gi, '$1 × ')
+
 const todayAllDone = computed(() =>
 	todaysWorkouts.value.length > 0 && todaysWorkouts.value.every(w => w.isCompleted === 1))
 
@@ -415,6 +440,7 @@ const nextRaceDate = computed<string | null>(() =>
 
 /** Today's food-diary total; null until loaded or when the diary table is missing. */
 const eatenToday = ref<number | null>(null)
+const eatenMacros = ref<Macros | null>(null)
 /** Last week's diary, averaged over the days that have entries; null when nothing was logged. */
 const loggedLastWeek = ref<{ perDay: number; days: number } | null>(null)
 // One query covers today and the whole of last week.
@@ -423,13 +449,17 @@ const loadEatenToday = () => {
 	const lastSunday = format(addDays(weekStart.value, -1), 'yyyy-MM-dd')
 	return db.getMealEntries(from, todayStr.value)
 		.then(rows => {
-			eatenToday.value = rows.filter(r => r.date === todayStr.value).reduce((s, r) => s + r.kcal, 0)
+			const now = rows.filter(r => r.date === todayStr.value)
+			eatenToday.value = now.reduce((s, r) => s + r.kcal, 0)
+			eatenMacros.value = now.reduce((s, r) => ({
+				proteinG: s.proteinG + (r.protein_g ?? 0), carbsG: s.carbsG + (r.carbs_g ?? 0), fatG: s.fatG + (r.fat_g ?? 0),
+			}), { proteinG: 0, carbsG: 0, fatG: 0 })
 			const byDay = new Map<string, number>()
 			for (const r of rows) if (r.date <= lastSunday) byDay.set(r.date, (byDay.get(r.date) ?? 0) + r.kcal)
 			const total = [...byDay.values()].reduce((a, b) => a + b, 0)
 			loggedLastWeek.value = byDay.size ? { perDay: total / byDay.size, days: byDay.size } : null
 		})
-		.catch(() => { eatenToday.value = null; loggedLastWeek.value = null })
+		.catch(() => { eatenToday.value = null; eatenMacros.value = null; loggedLastWeek.value = null })
 }
 
 const fuel = useFuelPlan({
@@ -502,6 +532,7 @@ const nextRaceDays = computed(() =>
 const formatRaceDate = (d: string) => format(parseISO(d), 'd MMM yyyy')
 
 const goalRaceSecs = computed(() => nextRace.value?.goal_time_secs ?? null)
+const raceIsGoal = computed(() => !!nextRace.value && goal.value?.name === nextRace.value.name && goal.value?.date === nextRace.value.date)
 
 // ─── recent PRs ───────────────────────────────────────────────────────────────
 
@@ -611,14 +642,26 @@ watch(tab, buildTodayCharts)
 
 /** Keeps the chosen tab in view in the scrolling bar, and its page starting at the top. */
 const tabbar = ref<HTMLElement | null>(null)
+/** The glass themes' sliding highlight, under whichever tab is active. */
+const pill = ref({ width: '0', transform: '' })
+function placePill() {
+	const active = tabbar.value?.querySelector<HTMLElement>('.active')
+	if (active) pill.value = { width: `${active.offsetWidth}px`, transform: `translateX(${active.offsetLeft}px)` }
+}
+// Fires on mount too, and when a new font or theme changes the tabs' width.
+useResizeObserver(tabbar, placePill)
 watch([tab, tabs], () => {
 	const bar = tabbar.value
 	const active = bar?.querySelector<HTMLElement>('.active')
 	if (!bar || !active) return
+	placePill()
 	// Instant: a smooth scroll is dropped if the page isn't painting yet.
 	bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2
 }, { immediate: true, flush: 'post' })
-watch(tab, () => {
+const root = ref<HTMLElement | null>(null)
+watch(tab, (to, from) => {
+	// Home and Progress read as two pages, so each opens at its top.
+	if (to === 'today' || from === 'today') root.value?.closest('main')?.scrollTo({ top: 0 })
 	const bar = tabbar.value
 	const page = bar?.closest('main')
 	if (!bar || !page) return
@@ -629,24 +672,16 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 </script>
 
 <template>
-	<div class="home-view page">
-		<header class="page-head home-header">
-			<div>
-				<h1 class="page-title">{{ greeting }}<span v-if="userName">, {{ userName }}</span></h1>
-				<p class="subgreeting">{{ todayLabel }}</p>
-			</div>
-			<div class="header-actions">
-				<span v-if="weekStreak > 0" class="streak-badge">
-					<n-icon class="flame" :component="FlameOutline" /> {{ weekStreak }}-week streak
-				</span>
-				<router-link :to="{ name: 'Schedule', query: { open: 'add' } }" class="primary-btn">
-					<n-icon :component="AddOutline" /> Plan a session
-				</router-link>
-			</div>
+	<div ref="root" class="home-view page">
+		<header v-if="tab !== 'today'" class="page-head">
+			<h1 class="page-title">Progress</h1>
+			<span v-if="weekStreak > 0" class="streak-badge">
+				<n-icon :component="FlameOutline" /> {{ weekStreak }}-week streak
+			</span>
 		</header>
 
 		<!-- First-run checklist. A new account otherwise lands on a page of dashes. -->
-		<section v-if="showOnboarding" class="onboarding">
+		<section v-if="showOnboarding && tab === 'today'" class="onboarding">
 			<div class="ob-head">
 				<div>
 					<h2 v-if="firstVisit">Welcome to Trainlog<span v-if="userName">, {{ userName }}</span></h2>
@@ -678,7 +713,7 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			</ol>
 		</section>
 
-		<nav ref="tabbar" class="tabbar" role="tablist">
+		<nav v-if="tab !== 'today'" ref="tabbar" class="tabbar" role="tablist" aria-label="Progress sections">
 			<button
 				v-for="t in tabs"
 				:key="t.key"
@@ -689,266 +724,173 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			>
 				{{ t.label }}
 			</button>
+			<span class="tab-pill" role="presentation" :style="pill" />
 		</nav>
 
 		<!-- ─── Today ─────────────────────────────────────────────────────── -->
 		<template v-if="tab === 'today'">
-			<!-- First load: every card in its real shape, so the page reads as
-			     loading at a glance and nothing moves when the data lands. -->
-			<div v-if="!loaded" class="today-skeleton" role="status" aria-label="Loading today">
-				<div class="board">
-					<div class="board-stack">
-						<section class="panel today-card">
-							<div class="today-head">
-								<Skeleton width="64px" height="1.05rem" />
-							</div>
-							<div class="sk-session">
-								<Skeleton width="8px" height="8px" radius="50%" />
-								<div class="sk-col">
-									<Skeleton width="46%" height="0.95rem" :delay="80" />
-									<div class="sk-row">
-										<Skeleton width="54px" height="1.3rem" radius="999px" :delay="160" />
-										<Skeleton width="62px" height="1.3rem" radius="999px" :delay="200" />
-										<Skeleton width="96px" height="1.3rem" radius="999px" :delay="240" />
-									</div>
-								</div>
-								<Skeleton width="84px" height="2rem" :delay="120" />
-							</div>
-							<div class="sk-fuel">
-								<Skeleton width="34%" height="0.8rem" :delay="300" />
-								<Skeleton width="22%" height="0.8rem" :delay="340" />
-							</div>
-						</section>
-
-						<section class="panel week-panel">
-							<div class="panel-head">
-								<Skeleton width="80px" height="1.05rem" />
-							</div>
-							<div class="week-review">
-								<div v-for="i in 3" :key="i" class="wr-stat">
-									<Skeleton :width="i === 3 ? '60%' : '72px'" height="1.25rem" :delay="i * 100" />
-									<Skeleton width="64px" height="0.66rem" :delay="i * 100" />
-								</div>
-							</div>
-							<Skeleton width="78%" height="0.8rem" :delay="200" />
-							<div class="week-strip sk-week">
-								<div v-for="i in 7" :key="i" class="day-col">
-									<Skeleton width="22px" height="0.62rem" :delay="i * 60" />
-									<Skeleton height="52px" :delay="i * 60" />
-								</div>
-							</div>
-						</section>
-					</div>
-
-					<div class="board-stack">
-						<section class="hero hero-empty sk-hero">
-							<div class="sk-col">
-								<Skeleton width="76px" height="0.72rem" />
-								<Skeleton width="180px" height="1.35rem" :delay="80" />
-								<Skeleton width="120px" height="0.8rem" :delay="160" />
-							</div>
-							<div class="hero-count">
-								<Skeleton width="56px" height="2.3rem" :delay="120" />
-							</div>
-						</section>
-						<section class="panel race-plan-ghost">
-							<Skeleton width="38%" height="1.05rem" />
-							<div class="rpg-keys">
-								<div v-for="i in 3" :key="i" class="rpg-key">
-									<Skeleton width="50%" height="0.66rem" :delay="i * 120" />
-									<Skeleton width="72%" height="1.3rem" :delay="i * 120" />
-								</div>
-							</div>
-							<Skeleton v-for="i in 5" :key="'r' + i" height="0.85rem" :delay="i * 90" />
-						</section>
-					</div>
-				</div>
-
-				<div class="sk-section"><Skeleton width="110px" height="0.95rem" /></div>
-				<section class="panel stat-card">
-					<Skeleton height="112px" />
+			<!-- First load: the page in its real shape, so nothing moves when the data lands. -->
+			<div v-if="!loaded" role="status" aria-label="Loading today">
+				<section class="day">
+					<Skeleton width="210px" height="1rem" />
+					<Skeleton width="min(520px, 80%)" height="4rem" style="margin: 14px 0" />
+					<Skeleton height="190px" radius="var(--radius)" :delay="100" />
 				</section>
-
-				<div class="sk-section"><Skeleton width="110px" height="0.95rem" :delay="100" /></div>
-				<section>
-					<div class="panel recent-panel">
-						<div v-for="i in 6" :key="i" class="recent-row">
-							<Skeleton width="7px" height="7px" radius="50%" :delay="i * 70" />
-							<Skeleton :width="`${70 - (i % 3) * 12}%`" height="0.84rem" :delay="i * 70" />
-							<Skeleton width="68px" height="0.74rem" :delay="i * 70" />
-						</div>
-					</div>
-				</section>
+				<Skeleton height="230px" radius="var(--radius)" :delay="180" style="margin-bottom: 16px" />
+				<div class="sk-tiles"><Skeleton v-for="i in 4" :key="i" height="118px" radius="var(--radius)" :delay="i * 80" /></div>
 			</div>
 
 			<div v-else class="today-content">
-		<div v-if="recentPRs.length" class="pr-banner">
-			<span class="pr-banner-ico"><n-icon :component="TrophyOutline" /></span>
-			<span v-for="p in recentPRs" :key="p" class="pr-banner-chip">{{ p }}</span>
-		</div>
+			<section class="day" aria-labelledby="day-title">
+				<p class="day-when">{{ greeting }}<template v-if="userName">, {{ userName }}</template>. {{ todayLabel }}</p>
 
-
-			<!-- The day and its week on the left, the race they build towards on the
-			     right. Neither column is wide enough to earn a full row on a laptop. -->
-			<div class="board">
-			<div class="board-stack">
-			<section class="panel today-card">
-				<div class="today-head">
-					<h2>Today</h2>
-					<span v-if="todayAllDone" class="today-status done">All done ✓</span>
-					<span v-else-if="todayState === 'rest'" class="today-status rest">Rest day</span>
-				</div>
-
-				<p v-if="todayState === 'rest'" class="today-note">Rest day on the plan. Recovery is training.</p>
-				<div v-else-if="todayState === 'empty'" class="today-empty">
-					<p class="today-note">Nothing planned. A rest day, unless you add something.</p>
-					<router-link to="/schedule" class="text-link">Add a session →</router-link>
-				</div>
-
-				<div v-else class="today-sessions">
-					<div
-						v-for="w in todaysWorkouts"
-						:key="w.id"
-						class="today-session"
-						:class="{ done: w.isCompleted === 1, editing: loadFormId === w.id }"
-					>
-						<span class="ts-dot" :style="{ background: sportColor(w) }"></span>
-						<div class="ts-body">
-							<div class="ts-top">
-								<router-link :to="`/workout/${w.id}`" class="ts-name">{{ w.name }}</router-link>
-								<span class="ts-sport">{{ SPORT_LABELS[sportOf(w)] }}</span>
-								<span v-if="w.isCompleted === 1" class="ts-done">✓</span>
-							</div>
-							<div class="ts-pills">
-								<span v-if="kmOf(w)" class="ts-pill">{{ fmt(kmOf(w)!) }} km</span>
-								<span v-if="w.duration" class="ts-pill">{{ w.duration }} min</span>
-								<span
-									v-if="todayPace(w)"
-									class="ts-pill pace mono"
-									:class="'basis-' + todayPace(w)!.basis"
-									:title="todayPace(w)!.explain"
-								>
-									{{ todayPace(w)!.zone }} · {{ todayPace(w)!.value
-									}}<template v-if="todayPace(w)!.basis !== 'planned'">/km</template>
-								</span>
-								<span v-if="w.gymType" class="ts-pill">{{ w.gymType }}</span>
-								<span v-if="w.isCompleted === 1 && w.totalWeightLifted" class="ts-pill mono">
-									{{ w.totalWeightLifted.toLocaleString() }} kg lifted
-								</span>
-							</div>
-							<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" />
-							<SessionPlan :workout="w" :gym="sportOf(w) === 'gym'" :pace="todayPace(w)?.value" compact
-								:style="{ '--tag-color': sportColor(w) }" />
-							<form
-								v-if="loadFormId === w.id"
-								class="ts-load"
-								@submit.prevent="submitLoadForm(w)"
-							>
-								<label class="ts-load-lbl" :for="`load-${w.id}`">Total weight lifted</label>
-								<div class="ts-load-row">
-									<input
-										:id="`load-${w.id}`"
-										v-model.number="loadKg"
-										type="number" min="0" step="any" inputmode="decimal"
-										:placeholder="w.isCompleted === 1 ? 'Not logged' : 'Optional'"
-										class="ts-load-input"
-										@keydown.esc="cancelLoadForm"
-									/>
-									<span class="ts-load-unit">kg</span>
-									<button type="submit" class="ts-complete" :disabled="busyId !== null">
-										{{ busyId === w.id && busyKind === 'complete' ? 'Saving…' : 'Save' }}
-									</button>
-									<button type="button" class="ts-file" :disabled="busyId !== null" @click="cancelLoadForm">
-										Cancel
-									</button>
-								</div>
-							</form>
-						</div>
-						<div class="ts-actions">
-							<button
-								v-if="w.isCompleted !== 1 && loadFormId !== w.id"
-								class="ts-complete"
-								:disabled="busyId !== null"
-								@click="startComplete(w)"
-							>
-								{{ busyId === w.id && busyKind === 'complete' ? 'Saving…' : 'Complete' }}
-							</button>
-							<button
-								v-if="w.isCompleted === 1 && loadFormId !== w.id"
-								class="ts-file"
-								:disabled="busyId !== null"
-								title="Mark as not done"
-								@click="toggleDone(w)"
-							>
-								<span class="ts-file-lbl">Undo</span>
-							</button>
-							<router-link
-								v-if="sportOf(w) === 'gym'"
-								class="ts-file"
-								:to="{ path: '/schedule', query: { open: 'log', id: w.id } }"
-							>
-								<span class="ts-file-lbl">Log sets</span>
-							</router-link>
-							<button
-								v-if="w.isCompleted === 1 && sportOf(w) === 'gym' && loadFormId !== w.id"
-								class="ts-file"
-								:disabled="busyId !== null"
-								:title="w.totalWeightLifted ? 'Change the weight lifted' : 'Add the weight lifted'"
-								@click="openLoadForm(w)"
-							>
-								<span class="ts-file-lbl">{{ w.totalWeightLifted ? 'Edit kg' : 'Add kg' }}</span>
-							</button>
-							<button
-								v-if="canAttach(w)"
-								class="ts-file"
-								:disabled="busyId !== null"
-								@click="pickFit(w)"
-								:title="w.isCompleted === 1 ? 'Replace or attach a recording' : 'Complete with a .fit/.gpx/.tcx recording'"
-							>
-								<n-icon :component="CloudUploadOutline" />
-								<span class="ts-file-lbl">
-									{{ busyId === w.id && busyKind === 'file'
-										? 'Importing…'
-										: (w.isCompleted === 1 ? 'Recording' : 'File') }}
-								</span>
-							</button>
-						</div>
+				<template v-if="todayState !== 'sessions'">
+					<h1 id="day-title" class="ses-name">{{ todayState === 'rest' ? 'Rest day' : 'Nothing planned' }}</h1>
+					<p class="day-sub">{{ todayState === 'rest' ? 'Recovery is training too.' : 'A rest day, unless you add something.' }}</p>
+					<div v-if="todayState === 'empty'" class="acts">
+						<router-link :to="{ name: 'Schedule', query: { open: 'add' } }" class="btn main">Plan a session</router-link>
 					</div>
+				</template>
+
+				<div v-else class="day-grid" :class="{ two: daySessions.length > 1 }">
+					<article v-for="(w, i) in daySessions" :key="w.id" class="ses" :class="{ lead: i === 0, panel: i > 0 }" :style="{ '--tag-color': sportColor(w) }">
+						<component :is="i === 0 ? 'h1' : 'h2'" :id="i === 0 ? 'day-title' : undefined" class="ses-name">
+							<router-link :to="`/workout/${w.id}`">{{ title(w) }}</router-link>
+						</component>
+						<p class="ses-meta">
+							<span v-if="w.isCompleted === 1" class="ses-done"><n-icon :component="CheckmarkCircle" /> Done</span>
+							<span v-if="shownKm(w)">{{ fmt(shownKm(w)!) }} km</span>
+							<span v-if="w.duration">{{ w.duration }} min</span>
+							<span v-if="todayPace(w)" class="ses-zone" :title="todayPace(w)!.explain">{{ todayPace(w)!.zone }}</span>
+							<span v-if="w.gymType && w.gymType !== w.name">{{ w.gymType }}</span>
+							<span v-if="w.isCompleted === 1 && w.totalWeightLifted">{{ w.totalWeightLifted.toLocaleString() }} kg lifted</span>
+						</p>
+						<GymExerciseList v-if="sportOf(w) === 'gym'" :workout="w" :history="workouts" />
+						<SessionPlan :workout="w" :gym="sportOf(w) === 'gym'" :pace="todayPace(w)?.value" />
+					<form
+						v-if="loadFormId === w.id"
+						class="ts-load"
+						@submit.prevent="submitLoadForm(w)"
+					>
+						<label class="ts-load-lbl" :for="`load-${w.id}`">Total weight lifted</label>
+						<div class="ts-load-row">
+							<input
+								:id="`load-${w.id}`"
+								v-model.number="loadKg"
+								type="number" min="0" step="any" inputmode="decimal"
+								:placeholder="w.isCompleted === 1 ? 'Not logged' : 'Optional'"
+								class="ts-load-input"
+								@keydown.esc="cancelLoadForm"
+							/>
+							<span class="ts-load-unit">kg</span>
+							<button type="submit" class="btn main" :disabled="busyId !== null">
+								{{ busyId === w.id && busyKind === 'complete' ? 'Saving…' : 'Save' }}
+							</button>
+							<button type="button" class="btn" :disabled="busyId !== null" @click="cancelLoadForm">
+								Cancel
+							</button>
+						</div>
+					</form>
+					<div class="acts">
+						<button
+							v-if="w.isCompleted !== 1 && loadFormId !== w.id"
+							class="btn main"
+							:disabled="busyId !== null"
+							@click="startComplete(w)"
+						>
+							{{ busyId === w.id && busyKind === 'complete' ? 'Saving…' : 'Mark as done' }}
+						</button>
+						<button
+							v-if="w.isCompleted === 1 && loadFormId !== w.id"
+							class="btn"
+							:disabled="busyId !== null"
+							title="Mark as not done"
+							@click="toggleDone(w)"
+						>
+							<span class="ts-file-lbl">Undo</span>
+						</button>
+						<router-link
+							v-if="sportOf(w) === 'gym'"
+							class="btn"
+							:to="{ path: '/schedule', query: { open: 'log', id: w.id } }"
+						>
+							<span class="ts-file-lbl">Log sets</span>
+						</router-link>
+						<button
+							v-if="w.isCompleted === 1 && sportOf(w) === 'gym' && loadFormId !== w.id"
+							class="btn"
+							:disabled="busyId !== null"
+							:title="w.totalWeightLifted ? 'Change the weight lifted' : 'Add the weight lifted'"
+							@click="openLoadForm(w)"
+						>
+							<span class="ts-file-lbl">{{ w.totalWeightLifted ? 'Edit kg' : 'Add kg' }}</span>
+						</button>
+						<button
+							v-if="canAttach(w)"
+							class="btn"
+							:disabled="busyId !== null"
+							@click="pickFit(w)"
+							:title="w.isCompleted === 1 ? 'Replace or attach a recording' : 'Complete with a .fit/.gpx/.tcx recording'"
+						>
+							<n-icon :component="CloudUploadOutline" />
+							<span class="ts-file-lbl">
+								{{ busyId === w.id && busyKind === 'file'
+									? 'Importing…'
+									: (w.isCompleted === 1 ? 'Change recording' : 'Import from watch') }}
+							</span>
+						</button>
+					</div>
+					</article>
+				</div>
+
+				<div v-if="nextUp && (todayState !== 'sessions' || todayAllDone)" class="next-up panel" :style="{ '--tag-color': sportColor(nextUp.w) }">
+					<h2>{{ nextUp.when }}: <router-link :to="`/workout/${nextUp.w.id}`">{{ title(nextUp.w) }}</router-link></h2>
+					<GymExerciseList v-if="sportOf(nextUp.w) === 'gym'" :workout="nextUp.w" :history="workouts" compact />
+					<SessionPlan v-else :workout="nextUp.w" :pace="todayPace(nextUp.w)?.value" compact />
 				</div>
 				<input
 					ref="fitInput" type="file" style="display: none"
 					accept=".fit,.gpx,.tcx,.gz,application/gzip"
 					@change="onFitPicked"
 				/>
+			</section>
 
-				<!-- Fuel belongs to Today because it answers the same question —
-				     what do I do now — but it is not what the day is about, so it
-				     sits under the session as a line rather than over it as a
-				     headline twice the size. -->
+			<div v-if="recentPRs.length" class="pr-banner">
+				<span class="pr-banner-ico"><n-icon :component="TrophyOutline" /></span>
+				<span v-for="p in recentPRs" :key="p" class="pr-banner-chip">{{ p }}</span>
+			</div>
+
+			<section v-if="workouts.length" class="panel week-panel">
+				<div class="panel-head">
+					<h2>This week</h2>
+					<span class="week-count">{{ weekSessions.done }} of {{ weekSessions.planned }} done</span>
+					<router-link to="/schedule" class="text-link">Open schedule</router-link>
+				</div>
+				<WeekChecklist :workouts="workouts" :week-start="weekStart" :today="todayStr" :sport-of="sportOf"
+					:km-of="shownKm" :busy-id="busyId" @toggle="toggleDone" />
+				<p class="wr-message">{{ review.message }}</p>
+			</section>
+
+			<!-- A new account has nothing but a lone "0 of 0". -->
+			<WeekTiles v-if="weekTiles.length > 1" :tiles="weekTiles" />
+
+			<!-- The season: where you are now against the race it is all for. -->
+			<GoalClimb :today="todayStr" />
+
+			<div class="board">
+			<div class="board-stack">
+			<section class="panel today-card">
+				<div class="panel-head"><h2>Food today</h2><router-link to="/food" class="text-link">Open diary</router-link></div>
 				<FuelDayCard
-					v-if="loaded"
-					class="today-fuel"
 					strip
 					:day="fuel.todayFuel.value"
 					:blocked="fuel.blocked.value"
 					:eaten-kcal="eatenToday"
 				/>
 			</section>
-
-			<section class="panel week-panel">
-				<div class="panel-head">
-					<h2>This week</h2>
-					<span class="week-count">{{ weekSessions.done }} of {{ weekSessions.planned }} done</span>
-					<router-link to="/schedule" class="text-link">Open schedule →</router-link>
-				</div>
-			<WeekChecklist :workouts="workouts" :week-start="weekStart" :today="todayStr" :sport-of="sportOf"
-				:km-of="kmOf" :busy-id="busyId" @toggle="toggleDone" />
-			<p class="wr-message">{{ review.message }}</p>
-			</section>
-
 			<!-- Last week, graded. Weight and training together, because a shallow
 			     deficit is usually a missed long run rather than a dietary failure. -->
-			<section v-if="loaded && (fuel.lastWeek.value || fuel.blocked.value)" class="panel review-panel">
+			<section v-if="fuel.lastWeek.value || fuel.blocked.value" class="panel review-panel">
 				<WeekFuelReview
 					:review="fuel.lastWeek.value"
 					:trend="fuel.trend.value"
@@ -959,62 +901,28 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 			</section>
 			</div>
 
-			<div class="board-stack">
-			<GoalClimb :today="todayStr" compact />
-			<section v-if="nextRace" class="hero" :class="{ urgent: nextRaceDays !== null && nextRaceDays <= 14 }">
-				<div class="hero-left">
+			<div v-if="nextRace" class="board-stack">
+			<!-- Only when the next race isn't the goal: the goal has its own graph above. -->
+			<section v-if="!raceIsGoal" class="hero" :class="{ urgent: nextRaceDays !== null && nextRaceDays <= 14 }">
+				<div>
 					<span class="hero-kicker"><n-icon :component="FlagOutline" /> Next race</span>
 					<h2 class="hero-race">{{ nextRace.name }}</h2>
-					<p class="hero-sub">{{ formatRaceDate(nextRace.date) }}</p>
-					<div v-if="goalRaceSecs !== null" class="hero-chips">
-						<span class="hero-chip"><span class="hc-lbl">Goal</span><span class="mono">{{ fmtTime(goalRaceSecs) }}</span></span>
-					</div>
+					<p class="hero-sub">{{ formatRaceDate(nextRace.date) }}<template v-if="goalRaceSecs !== null">, goal {{ fmtTime(goalRaceSecs) }}</template></p>
 				</div>
 				<div class="hero-count">
 					<span class="hero-days mono"><CountUp :value="nextRaceDays ?? ''" /></span>
 					<span class="hero-days-lbl">days to go</span>
-					<span class="hero-weeks">{{ Math.ceil((nextRaceDays || 0) / 7) }} weeks</span>
 				</div>
 			</section>
 
 			<RacePlanCard
-				v-if="nextRace && nextRace.distance_km && nextRaceDays !== null"
+				v-if="nextRace.distance_km && nextRaceDays !== null"
 				:race="nextRace"
 				:current-vdot="currentVdot"
 				:days-out="nextRaceDays"
 			/>
-
-			<!-- No race yet: the same card, greyed out, so the column keeps its
-			     shape and says what would fill it. -->
-			<section v-if="loaded && !nextRace" class="hero hero-empty">
-				<div class="hero-left">
-					<span class="hero-kicker"><n-icon :component="FlagOutline" /> Next race</span>
-					<h2 class="hero-race">No race planned</h2>
-					<p class="hero-sub">
-						<router-link to="/goals" class="hero-link">Add a race</router-link>
-						to see a countdown and a pacing plan here.
-					</p>
-				</div>
-				<div class="hero-count">
-					<Skeleton width="56px" height="2.3rem" />
-					<span class="hero-days-lbl">days to go</span>
-				</div>
-			</section>
-			<section v-if="loaded && !nextRace" class="panel race-plan-ghost" aria-hidden="true">
-				<Skeleton width="38%" height="1.05rem" />
-				<div class="rpg-keys">
-					<div v-for="i in 3" :key="i" class="rpg-key">
-						<Skeleton width="50%" height="0.66rem" :delay="i * 120" />
-						<Skeleton width="72%" height="1.3rem" :delay="i * 120" />
-					</div>
-				</div>
-				<Skeleton v-for="i in 5" :key="'r' + i" height="0.85rem" :delay="i * 90" />
-			</section>
 			</div>
 			</div>
-
-			<SectionHead title="This week in numbers" />
-			<WeekTiles :tiles="weekTiles" />
 
 			<div v-if="ramp.verdict === 'sharp'" class="stat-banner warn">
 				<n-icon :component="WarningOutline" />
@@ -1072,47 +980,28 @@ watch(completed, () => { if (tab.value === 'today') buildTodayCharts() })
 				v-else-if="loaded"
 				:icon="WalkOutline"
 				title="Nothing completed yet"
-				body="Once you finish your first session, your consistency calendar and recent sessions appear here — and the sport tabs above start tracking your progress."
+				body="Once you finish your first session, your consistency calendar and recent sessions appear here — and Progress starts tracking how you're doing."
 				action-label="Go to schedule"
 				action-to="/schedule"
 			/>
 			</div>
 		</template>
 
+		<ProgressTab v-else-if="tab === 'progress'" :macros="fuel.todayFuel.value?.macros ?? null" :eaten="eatenMacros" />
 		<FitnessTab v-else-if="tab === 'fitness'" />
 		<RunningTab v-else-if="tab === 'running'" />
 		<GymTab v-else-if="tab === 'gym'" />
 		<BikeTab v-else-if="tab === 'bike'" />
-		<BodyTab v-else-if="tab === 'body'" />
+		<BodyTab v-else-if="tab === 'body'" :macros="fuel.todayFuel.value?.macros ?? null" :eaten="eatenMacros" />
 	</div>
 </template>
 
 <style scoped>
-
-.home-header { align-items: flex-start; }
-.subgreeting { margin: 4px 0 0; color: var(--text-secondary); font-size: 0.85rem; }
-.header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-
 .streak-badge {
 	display: inline-flex; align-items: center; gap: 6px;
 	background: var(--warning-soft); color: var(--warning-color);
 	padding: 7px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
 }
-.streak-badge .flame { animation: flame-pulse 2.6s ease-in-out infinite; }
-@keyframes flame-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
-
-/* Soft, like every other primary action: a tint of the accent with accent
-   text. It used to fill with --primary-color and put white on top, which is a
-   2:1 ratio on the dark ground — that token is the shade tuned for text *on* a
-   surface, not for a surface to sit under text. */
-.primary-btn {
-	display: inline-flex; align-items: center; gap: 6px;
-	background: var(--primary-soft); color: var(--primary-color);
-	border: 1px solid transparent;
-	padding: 8px 14px; border-radius: var(--radius-sm);
-	font-size: 0.84rem; font-weight: 600;
-}
-.primary-btn:hover { border-color: var(--primary-color); }
 
 /* Onboarding */
 .onboarding {
@@ -1168,7 +1057,7 @@ a.ob-label:hover { text-decoration: underline; }
 .ob-why { margin: 3px 0 0; font-size: 0.76rem; line-height: 1.45; color: var(--text-muted); }
 
 /* Tabs stay with you while a page of graphs scrolls under them. */
-.home-view .tabbar { position: sticky; top: 0; z-index: 20; background: var(--background-color); overflow-x: auto; scrollbar-width: none; }
+.home-view .tabbar { position: sticky; top: 8px; z-index: 20; }
 .home-view .tabbar button { flex-shrink: 0; min-height: 44px; }
 .home-view .tabbar ~ * { scroll-margin-top: 56px; }
 
@@ -1182,122 +1071,73 @@ a.ob-label:hover { text-decoration: underline; }
 	box-shadow: none;
 }
 
-/* Today */
-.today-card { padding: 20px 22px; }
-/* One column flow lets a phone put today's card above the charts. */
-.today-content { display: flex; flex-direction: column; }
-@media (max-width: 768px) {
-	.today-session { flex-wrap: wrap; }
-	.today-session .ts-body { flex-basis: calc(100% - 30px); }
-	.today-session .ts-actions { flex-direction: row; flex-wrap: wrap; width: 100%; }
-	.today-session .ts-actions > * { min-height: 44px; flex: 1; justify-content: center; }
+/* Today: the session is the page. It sits straight on the ground, no card. */
+.day { padding: clamp(14px, 4vw, 44px) 0 30px; }
+.day-when { margin: 0; font-size: clamp(0.95rem, 1.2vw, 1.05rem); font-weight: 600; color: var(--text-secondary); }
+.ses-name { font-weight: 800; font-stretch: 114%; letter-spacing: -0.05em; line-height: 1; text-wrap: balance; }
+.ses-name a { color: inherit; }
+.ses-name a:hover { color: var(--primary-color); }
+h1.ses-name { margin: 8px 0 12px; font-size: clamp(2.5rem, 6.2vw, 4.9rem); }
+h2.ses-name { font-size: 1.7rem; letter-spacing: -0.04em; margin-bottom: 8px; }
+.day-sub { margin: 0; font-size: 1.1rem; color: var(--text-secondary); }
+.day-grid.two { display: grid; gap: 24px 36px; align-items: start; }
+.ses-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ses-zone { cursor: help; }
+.ses-done { display: inline-flex; align-items: center; gap: 6px; color: var(--success-color); }
+.ses.panel { padding: 20px 22px; }
+.ses .sp { margin-top: 18px; }
+.next-up { margin-top: 26px; padding: 18px 22px; }
+.next-up h2 { font-size: 1.1rem; }
+.next-up h2 a { color: inherit; }
+@media (min-width: 1000px) {
+	.day-grid.two { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+	.day-grid.two .lead { grid-row: 1 / span 9; }
+	.lead :deep(.sg) { --h: 230px; --gap: 5px; }
 }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; box-sizing: border-box; border: 0; border-radius: 23px; background: var(--surface-elevated); color: var(--text-color); font: 650 0.95rem var(--font-family); cursor: pointer; }
+.btn.main { background: var(--primary-fill); color: var(--on-primary); font-weight: 750; }
+.btn:hover { background: var(--surface-hover); }
+.btn.main:hover { background: var(--primary-fill-hover); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.ses.panel .btn { min-height: 42px; padding: 0 16px; font-size: 0.88rem; }
+.ses.panel .btn:not(.main) { background: var(--surface-2); }
+.ts-load { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+.ts-load-lbl { font-size: 0.86rem; font-weight: 600; color: var(--text-secondary); }
+.ts-load-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ts-load-input {
+	width: 120px; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: var(--radius-sm);
+	border: 1px solid var(--border-strong); background: var(--surface-2);
+	color: var(--text-color); font: 600 1rem var(--font-family);
+}
+.ts-load-input:focus { outline: none; border-color: var(--primary-color); }
+.ts-load-unit { font-size: 0.86rem; color: var(--text-muted); margin-right: 4px; }
+.sk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.today-card { padding: 20px 22px; }
+.board { margin-bottom: 16px; }
+.board-stack > .hero { margin-bottom: 0; }
 .pr-banner { animation: pr-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 @keyframes pr-pop { from { transform: scale(0.96); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pr-banner { animation: none; } }
-/* The board's gap owns the spacing between its children, so their own bottom
-   margins would add to it and break the rhythm. */
-.board { margin-bottom: 16px; }
-.board-stack > .hero, .board-stack > .week-panel { margin-bottom: 0; }
-.today-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.today-head h2 { font-size: 1rem; font-weight: 600; font-family: var(--font-family); margin: 0; }
-.today-status { font-size: 0.74rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
-.today-status.done { color: var(--success-color); background: var(--success-soft); }
-.today-status.rest { color: var(--text-muted); background: var(--surface-2); }
-.today-note { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
-.today-empty { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-
-/* The session is what the day is about, so it is the biggest thing in the
-   panel. It used to sit under a calorie figure set at twice its size, which
-   made the page read as a diet app that also tracks running. */
-.today-sessions { display: flex; flex-direction: column; gap: 10px; }
-.today-session {
-	display: flex; align-items: flex-start; gap: 13px; padding: 16px 18px;
-	background: var(--surface-2); border: 1px solid transparent;
-	border-radius: var(--radius-sm);
-}
-.today-session.done { opacity: 0.62; }
-.today-session.done.editing { opacity: 1; }
-.ts-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 8px; flex-shrink: 0; }
-.ts-body { flex: 1; min-width: 0; }
-.ts-top { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
-.ts-name {
-	font-family: var(--font-display);
-	font-weight: 600; font-size: 1.28rem; line-height: 1.2;
-	letter-spacing: -0.01em; color: var(--text-color);
-}
-.ts-sport {
-	font-size: 0.7rem; font-weight: 600; text-transform: capitalize; color: var(--text-muted);
-}
-.ts-name:hover { color: var(--primary-color); }
-.ts-done { color: var(--success-color); font-weight: 700; }
-.ts-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-.ts-pill {
-	font-size: 0.74rem; color: var(--text-secondary); background: var(--surface-color);
-	border: 1px solid var(--border-color); padding: 2px 9px; border-radius: 999px;
-}
-.ts-pill.pace { cursor: help; }
-.ts-pill.pace.basis-fitness { color: var(--color-running-primary); border-color: color-mix(in srgb, var(--color-running-primary) 40%, transparent); }
-.ts-pill.pace.basis-goal { color: var(--primary-color); border-color: var(--primary-soft); background: var(--primary-soft); }
-.ts-pill.pace.basis-planned { color: var(--text-muted); font-family: inherit; }
-.ts-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
-.ts-complete, .ts-file {
-	display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-	padding: 6px 11px; border-radius: var(--radius-sm); cursor: pointer;
-	font-family: inherit; font-size: 0.76rem; font-weight: 600;
-	border: 1px solid var(--border-strong); background: var(--surface-color);
-	color: var(--text-secondary);
-}
-.ts-complete { background: var(--primary-soft); border-color: transparent; color: var(--primary-color); }
-.ts-complete:disabled, .ts-file:disabled { opacity: 0.55; cursor: default; }
-.ts-file-lbl { white-space: nowrap; }
-.ts-load { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.ts-load-lbl { font-size: 0.74rem; font-weight: 600; color: var(--text-secondary); }
-.ts-load-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.ts-load-input {
-	width: 110px; padding: 6px 9px; border-radius: var(--radius-sm);
-	border: 1px solid var(--border-strong); background: var(--surface-color);
-	color: var(--text-color); font-family: var(--font-mono, inherit); font-size: 0.85rem;
-}
-.ts-load-input:focus { outline: none; border-color: var(--primary-color); }
-.ts-load-unit { font-size: 0.78rem; color: var(--text-muted); margin-right: 4px; }
 
 /* Race hero */
 .hero {
 	display: flex; justify-content: space-between; align-items: center; gap: 18px;
 	flex-wrap: wrap; padding: 17px 19px; margin-bottom: 14px;
-	background: linear-gradient(135deg, var(--primary-soft) 0%, var(--surface-color) 62%);
-	border: 1px solid var(--border-color); border-radius: var(--radius);
+	background: var(--surface-color);
+	border: 1px solid var(--card-edge); border-radius: var(--radius);
 }
-.hero.urgent { background: linear-gradient(135deg, var(--warning-soft) 0%, var(--surface-color) 62%); }
+.hero.urgent { border-color: var(--primary-color); }
 .hero-kicker {
 	display: inline-flex; align-items: center; gap: 6px;
 	font-size: 0.72rem;  color: var(--text-muted);
 }
 .hero-race { font-size: 1.25rem; margin: 5px 0 2px; }
 .hero-sub { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }
-.hero-chips { display: flex; gap: 8px; margin-top: 9px; }
-.hero-chip {
-	display: inline-flex; align-items: baseline; gap: 6px;
-	font-size: 0.76rem; padding: 3px 10px; border-radius: 999px;
-	background: var(--surface-2); color: var(--text-secondary);
-}
-.hc-lbl { color: var(--text-muted); font-size: 0.74rem;  }
 .hero-count { display: flex; flex-direction: column; align-items: flex-end; }
 .hero-days { font-size: 2.3rem; font-weight: 700; line-height: 1; color: var(--text-color); }
 .hero-days-lbl { font-size: 0.72rem; color: var(--text-muted);  }
-.hero-weeks { font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
-.hero-empty { background: var(--surface-color); border-style: dashed; }
-.hero-empty .hero-race { color: var(--text-secondary); }
-.hero-empty .hero-count { gap: 5px; }
-.hero-link { color: var(--primary-color); font-weight: 600; }
-.hero-link:hover { text-decoration: underline; }
-
-/* The race plan's outline, standing in until there is a race to pace. */
-.race-plan-ghost { padding: 17px 19px; display: flex; flex-direction: column; gap: 10px; }
-.rpg-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 6px; }
-.rpg-key { display: flex; flex-direction: column; gap: 6px; }
-
 /* PR banner */
 .pr-banner {
 	display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
@@ -1308,95 +1148,20 @@ a.ob-label:hover { text-decoration: underline; }
 .pr-banner-chip { font-size: 0.79rem; font-weight: 600; color: var(--success-color); }
 
 /* This week */
-.week-panel, .review-panel { padding: 20px 22px; margin-bottom: 4px; }
+.week-panel, .review-panel { padding: 20px 22px; }
+.week-panel { margin-bottom: 16px; }
 
-/* Weekly review: the plan on the left, the body on the right. */
-.week-review {
-	display: grid;
-	grid-template-columns: auto auto 1fr;
-	gap: 18px;
-	align-items: start;
-	padding-bottom: 13px;
-	margin-bottom: 13px;
-	border-bottom: 1px solid var(--border-subtle);
-}
-.wr-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.wr-val { font-size: 1.05rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
-.wr-unit { font-size: 0.72rem; font-weight: 500; color: var(--text-muted); }
-.wr-lbl {
-	font-size: 0.72rem;
-	
-	color: var(--text-muted);
-}
-.wr-effort { min-width: 130px; }
-/* A track with the usual range marked out, and where this week sits on it. */
-.wr-bar {
-	position: relative;
-	height: 5px;
-	margin-top: 7px;
-	border-radius: 999px;
-	background: var(--surface-2);
-}
-.wr-band {
-	position: absolute;
-	left: 25%;
-	width: 50%;
-	top: 0;
-	bottom: 0;
-	border-radius: 999px;
-	background: var(--border-strong);
-}
-.wr-marker {
-	position: absolute;
-	top: 50%;
-	width: 9px;
-	height: 9px;
-	margin-left: -4.5px;
-	border-radius: 50%;
-	transform: translateY(-50%);
-	background: var(--primary-color);
-	box-shadow: 0 0 0 2px var(--surface-color);
-}
-.wr-marker.above { background: var(--warning-color); }
-.wr-marker.below { background: var(--text-muted); }
-.wr-marker.in-range { background: var(--success-color); }
 .wr-message {
-	margin: 0 0 13px;
-	font-size: 0.86rem;
+	margin: 14px 0 0;
+	font-size: 0.92rem;
 	line-height: 1.5;
-	color: var(--text-muted);
-}
-
-@media (max-width: 560px) {
-	.week-review { grid-template-columns: 1fr 1fr; gap: 12px; }
-	.wr-effort { grid-column: 1 / -1; }
+	color: var(--text-secondary);
 }
 .panel-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
-.panel-head h2 { font-size: 1rem; font-weight: 600; font-family: var(--font-family); margin: 0; }
-.week-count { font-size: 0.76rem; color: var(--text-muted); }
-.text-link { margin-left: auto; font-size: 0.8rem; color: var(--primary-color); }
+.panel-head h2 { font-size: 1.15rem; }
+.week-count { font-size: 0.9rem; color: var(--text-muted); }
+.text-link { margin-left: auto; font-size: 0.9rem; font-weight: 600; color: var(--primary-color); }
 .text-link:hover { text-decoration: underline; }
-
-.today-fuel { margin-top: 14px; }
-
-.week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.day-col { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; }
-.day-name { font-size: 0.74rem; color: var(--text-muted);  }
-.day-col.today .day-name { color: var(--primary-color); font-weight: 700; }
-.day-box {
-	width: 100%; min-height: 52px; display: flex; flex-direction: column;
-	align-items: center; justify-content: center; gap: 3px; padding: 5px 3px;
-	background: var(--surface-2); border: 1px solid var(--border-color);
-	border-radius: var(--radius-sm); box-sizing: border-box;
-}
-.day-col.today .day-box { border-color: var(--primary-color); }
-.day-chip {
-	font-size: 0.72rem; font-weight: 600; padding: 1px 6px; border-radius: 999px;
-	color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent);
-	max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.day-chip.done { opacity: 0.6; }
-.day-empty { color: var(--text-muted); font-size: 0.9rem; }
 
 /* Heatmap */
 .stat-card { padding: 14px 16px 16px; }
@@ -1428,20 +1193,6 @@ a.ob-label:hover { text-decoration: underline; }
 }
 .recent-date { font-size: 0.74rem; color: var(--text-muted); white-space: nowrap; }
 .recent-chev { color: var(--text-muted); flex-shrink: 0; }
-
-/* Today, before the first load */
-.sk-session {
-	display: flex; align-items: center; gap: 12px; padding: 12px 14px;
-	border: 1px solid var(--border-color); border-radius: var(--radius-sm);
-}
-.sk-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.sk-row { display: flex; gap: 6px; flex-wrap: wrap; }
-.sk-fuel { display: flex; justify-content: space-between; margin-top: 14px; }
-.sk-week { margin-top: 13px; }
-.sk-week .day-col { align-items: stretch; }
-.sk-week .day-col > .skeleton:first-child { align-self: center; }
-.sk-hero .sk-col { gap: 7px; }
-.sk-section { margin: 22px 0 10px; }
 
 /* The real cards arrive with a short fade rather than a hard swap. */
 .today-content { animation: today-in 0.28s ease-out; }

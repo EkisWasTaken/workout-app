@@ -9,15 +9,10 @@
             copy anyone's templates, but only edit your own.
           </p>
         </div>
-        <n-space>
-          <n-button v-if="missingProgram.length && !loadingTemplates" :loading="addingProgram" @click="addProgram">
-            Add gym program ({{ missingProgram.join(', ') }})
-          </n-button>
-          <n-button type="primary" @click="showAddTemplateModal = true">
-            <template #icon><n-icon :component="AddOutline" /></template>
-            New template
-          </n-button>
-        </n-space>
+        <div class="tpl-top">
+          <button v-if="missingProgram.length && !loadingTemplates" type="button" class="action-button" :disabled="addingProgram" @click="addProgram">Add gym program ({{ missingProgram.join(', ') }})</button>
+          <button type="button" class="action-button primary" @click="showAddTemplateModal = true"><n-icon :component="AddOutline" />New template</button>
+        </div>
       </header>
 
       <!-- The exercise library used to be its own page in the menu. It only
@@ -46,165 +41,115 @@
       />
 
       <template v-else>
-      <!-- While the library loads, rows the same height as the real ones. The
-           list used to be blank and then pop into place, pushing the page down. -->
-      <div v-if="loadingTemplates" class="tpl-skeletons">
-        <div v-for="i in 3" :key="i" class="tpl-skeleton-row">
-          <div class="tpl-skeleton-main">
-            <Skeleton width="180px" height="15px" :delay="i * 90" />
-            <Skeleton width="120px" height="11px" :delay="i * 90 + 40" />
-          </div>
-          <Skeleton width="120px" height="28px" radius="var(--radius-sm, 6px)" :delay="i * 90 + 80" />
+      <div v-if="loadingTemplates" class="tpl-grid">
+        <div v-for="i in 3" :key="i" class="tpl-card">
+          <Skeleton height="84px" radius="14px" :delay="i * 90" />
+          <Skeleton width="60%" height="24px" :delay="i * 90 + 40" />
+          <Skeleton width="80%" height="14px" :delay="i * 90 + 80" />
         </div>
       </div>
 
-      <n-list v-else-if="templates.length" bordered style="width: 100%">
-        <n-list-item v-for="template in templates" :key="template.id">
-          <n-thing>
-            <template #header>
-              <span class="tpl-kind" :class="`kind-${template.kind || 'gym'}`">{{ kindLabel(template.kind) }}</span>
-              {{ template.name }}
-              <span v-if="!isOwn(template)" class="tpl-shared" title="Created by someone else">Shared</span>
-            </template>
-            <template #description>
-              <span class="tpl-meta">{{ templateSummary(template) }}</span>
-              <!-- A gym template's whole point is its exercise list, and the list
-                   used to show nothing but the split — so every push day looked
-                   identical and you had to schedule one to find out what was in it. -->
-              <span v-if="exerciseLine(template)" class="tpl-exercises">{{ exerciseLine(template) }}</span>
-            </template>
-          </n-thing>
-          <template #suffix>
-            <n-space align="center" :size="8">
-              <n-button size="small" type="primary" ghost @click="openSchedule(template)">
-                Add to schedule
-              </n-button>
-              <n-button v-if="isOwn(template)" size="small" quaternary @click="openEdit(template)">
-                Edit
-              </n-button>
-              <!-- Someone else's template can't be edited, so copying it is how you
-                   adapt it: same session, your own row, yours to change. -->
-              <n-button v-else size="small" quaternary :loading="duplicatingId === template.id"
-                @click="duplicate(template)">
-                Copy to mine
-              </n-button>
-              <!-- Only the owner may delete. The library is shared, and a friend
-                   wiping your templates is not a feature. -->
-              <n-popconfirm v-if="isOwn(template)" @positive-click="deleteTemplate(template.id)" placement="left">
-                <template #trigger>
-                  <n-button size="small" type="error" quaternary>Delete</n-button>
-                </template>
-                Delete this template?
-              </n-popconfirm>
-            </n-space>
-          </template>
-        </n-list-item>
-      </n-list>
-      <n-empty v-else-if="!loadingTemplates" description="No templates yet. Create one for a session you repeat every week." style="margin-top: 40px">
-        <template #extra>
-          <n-button size="small" @click="showAddTemplateModal = true">New template</n-button>
-        </template>
-      </n-empty>
+      <div v-else-if="templates.length" class="tpl-grid">
+        <article v-for="t in templates" :key="t.id" class="tpl-card" :style="{ '--tag-color': kindColor(t.kind) }">
+          <div class="tpl-draw">
+            <SessionGraph v-if="partsFor(t).length" :parts="partsFor(t)" bare compact aria-hidden="true" />
+          </div>
+          <h2>{{ t.name }}</h2>
+          <p class="tpl-facts">{{ templateSummary(t) }}</p>
+          <!-- The exercises are the point of a gym template: without them every push day looks the same. -->
+          <ul v-if="exercisesByTemplate[t.id]?.length" class="tpl-lifts">
+            <li v-for="ex in exercisesByTemplate[t.id].slice(0, 4)" :key="ex.id"><span>{{ ex.exercise_name }}</span><b>{{ setsReps(ex) }}</b></li>
+            <li v-if="exercisesByTemplate[t.id].length > 4" class="more">and {{ exercisesByTemplate[t.id].length - 4 }} more</li>
+          </ul>
+          <footer>
+            <button type="button" class="action-button primary" @click="openSchedule(t)">Add to schedule</button>
+            <button v-if="isOwn(t)" type="button" class="action-button" @click="openEdit(t)">Edit</button>
+            <!-- Someone else's template can't be edited; a copy is yours to change. -->
+            <button v-else type="button" class="action-button" :disabled="duplicatingId === t.id" @click="duplicate(t)">Copy to mine</button>
+          </footer>
+        </article>
+      </div>
+      <div v-else class="tpl-empty">
+        <p>No templates yet. Make one for a session you repeat every week.</p>
+        <button type="button" class="action-button primary" @click="showAddTemplateModal = true">New template</button>
+      </div>
       </template>
 
-      <!-- Create template -->
-      <n-modal v-model:show="showAddTemplateModal" preset="card" :style="{ width: '800px', maxWidth: '95vw' }"
-        :title="editingId ? 'Edit template' : 'New template'" @after-leave="resetNewTemplate">
-        <n-space vertical size="large">
-          <n-radio-group v-model:value="newTemplate.kind">
-            <n-radio-button value="gym">Gym session</n-radio-button>
-            <n-radio-button value="run">Run</n-radio-button>
-            <n-radio-button value="bike">Bike</n-radio-button>
-            <n-radio-button value="other">Other</n-radio-button>
-          </n-radio-group>
+      <CustomModal v-model:show="showAddTemplateModal" :title="editingId ? 'Edit template' : 'New template'">
+        <form class="form-container" :style="{ '--tag-color': kindColor(newTemplate.kind) }" @submit.prevent="saveTemplate">
+          <div class="choices" role="group" aria-label="Sport">
+            <button v-for="k in KINDS" :key="k" type="button" :aria-pressed="newTemplate.kind === k" @click="newTemplate.kind = k">{{ KIND_LABELS[k] }}</button>
+          </div>
 
-          <n-form-item label="Template name" :show-feedback="false">
-            <n-input v-model:value="newTemplate.name" placeholder="e.g. Push day, Threshold 5×1k" />
-          </n-form-item>
+          <div class="form-row">
+            <label class="form-group"><span class="form-legend">Name</span><input v-model="newTemplate.name" type="text" :placeholder="newTemplate.kind === 'gym' ? 'Push day' : 'Threshold 5×1k'" /></label>
+            <label class="form-group"><span class="form-legend">{{ newTemplate.kind === 'gym' ? 'Split' : 'Type' }}</span><input v-model="newTemplate.workout_type" type="text" :placeholder="typeFieldPlaceholder" /></label>
+          </div>
 
-          <n-form-item :label="typeFieldLabel" :show-feedback="false">
-            <n-input v-model:value="newTemplate.workout_type" :placeholder="typeFieldPlaceholder" />
-          </n-form-item>
+          <div class="form-row">
+            <NumField v-if="isDistanceKind" v-model="newTemplate.distance" label="Distance" unit="km" :min="0" :max="500" :step="0.1" />
+            <NumField v-model="newTemplate.duration" label="Time" unit="min" :min="0" :max="1440" />
+          </div>
+          <label v-if="isDistanceKind" class="form-group"><span class="form-legend">Target pace per km</span><input v-model="newTemplate.target_pace" type="text" placeholder="5:00" /></label>
 
-          <!-- Distance sports (run / bike): pace + distance -->
-          <template v-if="isDistanceKind">
-            <n-space :size="12" style="width: 100%">
-              <n-form-item label="Target pace (/km)" :show-feedback="false" style="flex: 1">
-                <n-input v-model:value="newTemplate.target_pace" placeholder="e.g. 5:00" />
-              </n-form-item>
-              <n-form-item label="Distance (km)" :show-feedback="false" style="flex: 1">
-                <n-input-number v-model:value="newTemplate.distance" :min="0" :step="0.5" placeholder="e.g. 10"
-                  style="width: 100%" />
-              </n-form-item>
-              <n-form-item label="Duration (min)" :show-feedback="false" style="flex: 1">
-                <n-input-number v-model:value="newTemplate.duration" :min="0" placeholder="e.g. 45"
-                  style="width: 100%" />
-              </n-form-item>
-            </n-space>
-          </template>
+          <SessionGraph v-if="formParts.length" :key="formParts.length" :parts="formParts" :bare="newTemplate.kind === 'gym'" class="tpl-live" />
 
-          <!-- Gym-specific -->
-          <template v-else-if="newTemplate.kind === 'other'">
-            <n-form-item label="Duration (min)" :show-feedback="false">
-              <n-input-number v-model:value="newTemplate.duration" :min="0" placeholder="e.g. 45"
-                style="width: 200px" />
-            </n-form-item>
-          </template>
-          <template v-else>
-            <n-form-item label="Duration (min)" :show-feedback="false">
-              <n-input-number v-model:value="newTemplate.duration" :min="0" placeholder="e.g. 60"
-                style="width: 200px" />
-            </n-form-item>
-            <n-data-table :columns="columns" :data="newTemplate.exercises" :pagination="false" :bordered="false" />
-            <n-button @click="addExercise" block dashed>Add exercise</n-button>
-          </template>
+          <div v-if="newTemplate.kind === 'gym'" class="form-group">
+            <span class="form-legend">Exercises</span>
+            <datalist id="tpl-exercises"><option v-for="n in exerciseNames" :key="n" :value="n" /></datalist>
+            <div v-for="(ex, i) in newTemplate.exercises" :key="i" class="ex-edit">
+              <input v-model="ex.exercise_name" type="text" list="tpl-exercises" :aria-label="`Exercise ${i + 1}`" placeholder="Bench press" />
+              <input v-model.number="ex.sets" type="number" inputmode="numeric" min="0" max="20" aria-label="Sets" placeholder="Sets" />
+              <input v-model="ex.reps" type="text" aria-label="Reps" placeholder="8-12" />
+              <button type="button" class="ex-drop" :aria-label="`Remove ${ex.exercise_name || 'exercise'}`" @click="newTemplate.exercises.splice(i, 1)"><n-icon :component="CloseOutline" /></button>
+              <input v-model="ex.notes" class="ex-note" type="text" aria-label="Note" placeholder="Note, if it needs one" />
+            </div>
+            <button type="button" class="action-button" @click="addExercise">Add exercise</button>
+          </div>
 
-          <n-form-item label="Notes" :show-feedback="false">
-            <n-input v-model:value="newTemplate.notes" type="textarea" :autosize="{ minRows: 2 }"
-              placeholder="Anything to copy onto the scheduled session" />
-          </n-form-item>
+          <label class="form-group"><span class="form-legend">{{ isDistanceKind ? 'Notes and plan' : 'Notes' }}</span>
+            <textarea v-model="newTemplate.notes" :placeholder="isDistanceKind ? 'Warm-up 2 km, 5 x 1200 m with 90 s jog, cool-down 2 km' : 'Copied onto the session you schedule'" />
+          </label>
 
-          <n-button type="primary" @click="saveTemplate" block :loading="saving">
-            {{ editingId ? 'Save changes' : 'Create template' }}
-          </n-button>
-        </n-space>
-      </n-modal>
+          <div class="modal-actions">
+            <button v-if="editingId" type="button" class="action-button delete-button" @click="confirming ? deleteTemplate(editingId) : (confirming = true)">{{ confirming ? 'Tap again to delete' : 'Delete' }}</button>
+            <button type="submit" class="action-button primary" :disabled="saving">{{ saving ? 'Saving' : editingId ? 'Save changes' : 'Create template' }}</button>
+          </div>
+        </form>
+      </CustomModal>
 
-      <!-- Schedule a template onto a date -->
-      <n-modal v-model:show="showScheduleModal" preset="card" :style="{ width: '420px', maxWidth: '95vw' }"
-        :title="`Schedule: ${scheduleTarget?.name ?? ''}`">
-        <n-space vertical size="large">
-          <n-form-item label="Date" :show-feedback="false">
-            <n-date-picker v-model:value="scheduleDate" type="date" style="width: 100%" />
-          </n-form-item>
-          <n-form-item label="Repeat" :show-feedback="false">
-            <n-select v-model:value="scheduleWeeks" :options="repeatOptions" />
-          </n-form-item>
-          <n-button type="primary" block :loading="scheduling" @click="confirmSchedule">Add to schedule</n-button>
-        </n-space>
-      </n-modal>
+      <CustomModal v-model:show="showScheduleModal" :title="scheduleTarget?.name ?? 'Add to schedule'">
+        <form class="form-container" :style="{ '--tag-color': kindColor(scheduleTarget?.kind) }" @submit.prevent="confirmSchedule">
+          <SessionGraph v-if="scheduleTarget && partsFor(scheduleTarget).length" :parts="partsFor(scheduleTarget)" :bare="(scheduleTarget.kind ?? 'gym') === 'gym'" class="tpl-live" />
+          <label class="form-group"><span class="form-legend">Date</span><input v-model="scheduleDate" type="date" required /></label>
+          <div class="form-group"><span class="form-legend">How many weeks in a row</span>
+            <div class="choices" role="group" aria-label="Weeks in a row"><button v-for="n in REPEATS" :key="n" type="button" :aria-pressed="scheduleWeeks === n" @click="scheduleWeeks = n">{{ n === 1 ? 'Just once' : n }}</button></div>
+          </div>
+          <div class="modal-actions"><button type="submit" class="action-button primary" :disabled="scheduling || !scheduleDate">{{ scheduleWeeks === 1 ? 'Add session' : `Add ${scheduleWeeks} sessions` }}</button></div>
+        </form>
+      </CustomModal>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, h, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import {
-  NButton, NList, NListItem, NThing, NModal, NSpace, NInput, NInputNumber,
-  useMessage, NDataTable, NPopconfirm, NFormItem, NRadioGroup, NRadioButton, NEmpty,
-  NDatePicker, NSelect, NAutoComplete, NIcon,
-} from 'naive-ui';
-import { AddOutline } from '@vicons/ionicons5';
-import { addWeeks, format } from 'date-fns';
-import type { WorkoutTemplate, WorkoutTemplateExercise, TemplateKind, Exercise } from '../types';
+import { NIcon, useMessage } from 'naive-ui';
+import { AddOutline, CloseOutline } from '@vicons/ionicons5';
+import { addWeeks, format, parseISO } from 'date-fns';
+import type { Workout, WorkoutTemplate, WorkoutTemplateExercise, TemplateKind, Exercise } from '../types';
 import { db, NOT_YOUR_TEMPLATE } from '@/db';
 import Skeleton from '@/components/Skeleton.vue';
 import ExerciseLibrary from '@/components/ExerciseLibrary.vue';
 import { auth } from '@/auth';
-import { buildWorkoutFromTemplate } from '@/utils/templateSession';
+import { buildWorkoutFromTemplate, KIND_TO_TYPE } from '@/utils/templateSession';
 import { GYM_PROGRAM, withLibraryExercises } from '@/utils/gym';
 import { gymSplit } from '@/utils/workouts';
+import { gymGraph, sessionGraph, type SessionPart } from '@/utils/sessionGraph';
+import CustomModal from '@/components/CustomModal.vue';
+import NumField from '@/components/NumField.vue';
+import SessionGraph from '@/components/SessionGraph.vue';
 
 /** Templates are a shared library; only the creator gets the destructive actions. */
 const isOwn = (t: WorkoutTemplate) => !t.user_id || t.user_id === auth.user?.id;
@@ -241,20 +186,22 @@ const newTemplate = ref<NewTemplate>(blankTemplate());
 const resetNewTemplate = () => {
   newTemplate.value = blankTemplate();
   editingId.value = null;
+  confirming.value = false;
 };
+/** Delete asks for a second tap. */
+const confirming = ref(false);
+// Cleared once it is closed, so the form doesn't empty in front of you.
+watch(showAddTemplateModal, open => { if (!open) setTimeout(() => { if (!showAddTemplateModal.value) resetNewTemplate(); }, 300); });
 
 const isDistanceKind = computed(() => newTemplate.value.kind === 'run' || newTemplate.value.kind === 'bike');
 
 const KIND_LABELS: Record<TemplateKind, string> = { gym: 'Gym', run: 'Run', bike: 'Bike', other: 'Other' };
-const kindLabel = (k?: TemplateKind) => KIND_LABELS[k || 'gym'];
+const KINDS: TemplateKind[] = ['run', 'gym', 'bike', 'other'];
+const kindColor = (k?: TemplateKind) => `var(--color-${k === 'run' ? 'running' : k || 'gym'}-primary)`;
 
-const typeFieldLabel = computed(() =>
-  newTemplate.value.kind === 'gym' ? 'Split — groups your gym stats'
-    : newTemplate.value.kind === 'bike' ? 'Ride type'
-    : newTemplate.value.kind === 'run' ? 'Run type — sets the pace shown on the schedule' : 'Type');
 const typeFieldPlaceholder = computed(() =>
-  newTemplate.value.kind === 'gym' ? 'e.g. Push, Pull, Legs'
-    : newTemplate.value.kind === 'run' ? 'e.g. Easy, Threshold, Long, Intervals' : 'optional');
+  newTemplate.value.kind === 'gym' ? 'Push, Pull, Legs'
+    : newTemplate.value.kind === 'run' ? 'Easy, Threshold, Long, Intervals' : 'Optional');
 
 function templateSummary(t: WorkoutTemplate): string {
   const bits: string[] = [];
@@ -262,87 +209,31 @@ function templateSummary(t: WorkoutTemplate): string {
   if (t.kind === 'run' || t.kind === 'bike') {
     if (t.distance) bits.push(`${t.distance} km`);
     // target_pace is free text — some values already carry a unit ("…6:15/km").
-    if (t.target_pace) bits.push(t.target_pace.includes('km') ? `@ ${t.target_pace}` : `@ ${t.target_pace}/km`);
+    if (t.target_pace) bits.push(t.target_pace.includes('km') || !/^\d/.test(t.target_pace) ? t.target_pace : `${t.target_pace}/km`);
   }
   if (t.duration) bits.push(`${t.duration} min`);
   const exs = exercisesByTemplate.value[t.id];
   if ((t.kind ?? 'gym') === 'gym' && exs?.length) {
     bits.push(`${exs.length} exercise${exs.length === 1 ? '' : 's'}`);
   }
-  return bits.join(' · ') || 'No details yet';
+  if (!isOwn(t)) bits.push('shared with you');
+  return bits.join(', ') || 'No details yet';
 }
 
-/** "Bench press 3x8-12 · Row 3x10 · +2 more" — enough to recognise the session. */
-function exerciseLine(t: WorkoutTemplate): string | null {
-  const exs = exercisesByTemplate.value[t.id];
-  if (!exs?.length) return null;
-  const shown = exs.slice(0, 3).map(ex => {
-    const setsReps = [ex.sets ? `${ex.sets}×` : '', ex.reps ?? ''].join('').trim();
-    return setsReps ? `${ex.exercise_name} ${setsReps}` : ex.exercise_name;
-  });
-  const rest = exs.length - shown.length;
-  return [...shown, ...(rest > 0 ? [`+${rest} more`] : [])].join(' · ');
+const setsReps = (ex: Partial<WorkoutTemplateExercise>) => [ex.sets ? `${ex.sets}×` : '', ex.reps ?? ''].join('').trim();
+
+/** The session as the schedule will draw it. Paces only set how wide the blocks are, so typical ones will do. */
+function draw(t: Pick<WorkoutTemplate, 'name' | 'kind' | 'distance' | 'duration' | 'notes' | 'target_pace'>, exs: Partial<WorkoutTemplateExercise>[]): SessionPart[] {
+  const kind = t.kind ?? 'gym';
+  if (kind === 'gym') return gymGraph(exs.filter(e => e.exercise_name).map(e => ({ name: e.exercise_name!, sets: Math.min(20, Number(e.sets) || 1), reps: e.reps ?? '' })));
+  return sessionGraph({
+    id: 0, name: t.name, date: '', type: KIND_TO_TYPE[kind], isCompleted: 0, notes: t.notes ?? undefined,
+    distance: t.distance ?? undefined, duration: t.duration ?? undefined, targetPace: t.target_pace ?? undefined,
+  } as Workout, { easy: 360, work: 260 }) ?? [];
 }
-
-const createColumns = ({ remove }: { remove: (rowIndex: number) => void }) => [
-  {
-    // The name is the widest thing in the row and was being squeezed to about
-    // ten characters by the number inputs beside it, so every lift read as
-    // "Incline du…". Fixed widths on the small columns give it the rest.
-    title: 'Exercise', key: 'exercise_name', minWidth: 220,
-    render(row: Partial<WorkoutTemplateExercise>, index: number) {
-      // Suggest names from the exercise library so the same lift is spelled the same way.
-      const q = (row.exercise_name || '').toLowerCase();
-      return h(NAutoComplete, {
-        value: row.exercise_name,
-        options: q.length < 2 ? [] : exerciseNames.value.filter(n => n.toLowerCase().includes(q)).slice(0, 8),
-        onUpdateValue(v: string) { newTemplate.value.exercises[index].exercise_name = v; },
-        placeholder: 'e.g. Bench press',
-      });
-    },
-  },
-  {
-    title: 'Sets', key: 'sets', width: 110,
-    render(row: Partial<WorkoutTemplateExercise>, index: number) {
-      return h(NInputNumber, {
-        value: row.sets,
-        onUpdateValue(v: number | null) { newTemplate.value.exercises[index].sets = v === null ? undefined : v; },
-        placeholder: 'Sets',
-      });
-    },
-  },
-  {
-    title: 'Reps', key: 'reps', width: 110,
-    render(row: Partial<WorkoutTemplateExercise>, index: number) {
-      return h(NInput, {
-        value: row.reps,
-        onUpdateValue(v: string) { newTemplate.value.exercises[index].reps = v; },
-        placeholder: 'e.g., 8-12',
-      });
-    },
-  },
-  {
-    title: 'Notes', key: 'notes',
-    render(row: Partial<WorkoutTemplateExercise>, index: number) {
-      return h(NInput, {
-        value: row.notes,
-        onUpdateValue(v: string) { newTemplate.value.exercises[index].notes = v; },
-        placeholder: 'Notes',
-      });
-    },
-  },
-  {
-    title: '', key: 'actions', width: 100,
-    render(_: Partial<WorkoutTemplateExercise>, index: number) {
-      return h(NButton, { size: 'small', type: 'error', tertiary: true, onClick: () => remove(index) },
-        { default: () => 'Remove' });
-    },
-  },
-];
-
-const columns = createColumns({
-  remove: (rowIndex: number) => { newTemplate.value.exercises.splice(rowIndex, 1); },
-});
+const drawings = computed(() => new Map(templates.value.map(t => [t.id, draw(t, exercisesByTemplate.value[t.id] ?? [])])));
+const partsFor = (t: WorkoutTemplate) => drawings.value.get(t.id) ?? [];
+const formParts = computed(() => draw(newTemplate.value, newTemplate.value.exercises));
 
 async function loadTemplates() {
   try {
@@ -374,10 +265,7 @@ db.getExercises()
   .finally(() => { loadingExercises.value = false; });
 
 const scheduleWeeks = ref(1);
-const repeatOptions = [
-  { label: 'Just this date', value: 1 },
-  ...[2, 3, 4, 6, 8, 12].map(n => ({ label: `Weekly for ${n} weeks`, value: n })),
-];
+const REPEATS = [1, 2, 3, 4, 6, 8, 12];
 
 function addExercise() {
   newTemplate.value.exercises.push({ exercise_name: '', sets: undefined, reps: '', notes: '' });
@@ -396,7 +284,7 @@ function templatePayload(t: NewTemplate) {
     notes: t.notes.trim() || null,
     // A row left blank in the editor is not an exercise; it used to reach the
     // database as an empty name and then show up as a nameless line.
-    exercises: t.kind === 'gym' ? t.exercises.filter(ex => ex.exercise_name?.trim()) : [],
+    exercises: t.kind === 'gym' ? t.exercises.filter(ex => ex.exercise_name?.trim()).map(ex => ({ ...ex, sets: Number(ex.sets) || undefined })) : [],
   };
 }
 
@@ -503,6 +391,7 @@ async function duplicate(template: WorkoutTemplate) {
 async function deleteTemplate(templateId: number) {
   try {
     await db.deleteWorkoutTemplate(templateId);
+    showAddTemplateModal.value = false;
     await loadTemplates();
     message.success('Template deleted.');
   } catch (e: any) {
@@ -516,12 +405,13 @@ async function deleteTemplate(templateId: number) {
 // ── schedule a template onto a date → creates a workout ──────────────────────
 const showScheduleModal = ref(false);
 const scheduleTarget = ref<WorkoutTemplate | null>(null);
-const scheduleDate = ref<number>(Date.now());
+const today = () => format(new Date(), 'yyyy-MM-dd');
+const scheduleDate = ref(today());
 const scheduling = ref(false);
 
 function openSchedule(template: WorkoutTemplate) {
   scheduleTarget.value = template;
-  scheduleDate.value = Date.now();
+  scheduleDate.value = today();
   scheduleWeeks.value = 1;
   showScheduleModal.value = true;
 }
@@ -531,7 +421,7 @@ async function confirmSchedule() {
   if (!template) return;
   scheduling.value = true;
   try {
-    const start = new Date(scheduleDate.value);
+    const start = parseISO(scheduleDate.value);
     for (let i = 0; i < scheduleWeeks.value; i++) {
       const date = format(addWeeks(start, i), 'yyyy-MM-dd');
       await db.addWorkout(await buildWorkoutFromTemplate(template, date));
@@ -593,56 +483,32 @@ onMounted(async () => {
 
 <style scoped>
 .templates-view-wrapper { width: 100%; min-height: 100%; }
+.tpl-top { display: flex; flex-wrap: wrap; gap: 10px; }
 
-.tpl-skeletons {
-  width: 100%;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-.tpl-skeleton-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-}
-.tpl-skeleton-row + .tpl-skeleton-row { border-top: 1px solid var(--border-color); }
-.tpl-skeleton-main { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.tpl-card { display: flex; flex-direction: column; min-width: 0; padding: 22px; border: 1px solid var(--card-edge); border-radius: 24px; background: var(--surface-color); }
+.tpl-draw { display: flex; align-items: flex-end; min-height: 84px; margin-bottom: 18px; }
+.tpl-draw > * { --h: 84px; width: 100%; }
+.tpl-card h2 { margin: 0; font-size: 1.5rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.04em; line-height: 1.1; overflow-wrap: anywhere; }
+.tpl-facts { margin: 7px 0 0; color: var(--text-secondary); font-size: 0.95rem; }
+.tpl-lifts { margin: 16px 0 0; padding: 0; list-style: none; font-size: 0.95rem; }
+.tpl-lifts li { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; }
+.tpl-lifts span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-lifts b { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tpl-lifts .more { color: var(--text-secondary); }
+.tpl-card footer { display: flex; gap: 8px; margin-top: auto; padding-top: 20px; }
+.tpl-card footer .primary { flex: 1; }
+.tpl-card footer .action-button { padding: 0 16px; white-space: nowrap; }
+.tpl-empty { display: grid; justify-items: start; gap: 16px; padding: 32px 0; }
+.tpl-empty p { margin: 0; font-size: 1.05rem; color: var(--text-secondary); }
 
-.tpl-kind {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: capitalize;
-  padding: 2px 7px;
-  border-radius: 999px;
-  margin-right: 8px;
-  vertical-align: middle;
-}
-/* One hue per sport, matching the charts and the schedule chips. Green and
-   amber stay reserved for the progress verdicts, so they're not used here. */
-.kind-gym { background: var(--color-gym-soft); color: var(--color-gym-primary); }
-.kind-run { background: var(--color-running-soft); color: var(--color-running-primary); }
-.kind-bike { background: var(--color-bike-soft); color: var(--color-bike-primary); }
-.kind-other { background: var(--color-other-soft); color: var(--color-other-primary); }
-.tpl-meta { font-size: 0.8rem; color: var(--text-muted); display: block; }
-.tpl-exercises {
-  display: block;
-  margin-top: 3px;
-  font-size: 0.76rem;
-  color: var(--text-secondary);
-  line-height: 1.45;
-}
-
-.tpl-shared {
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  
-  color: var(--text-muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border-color);
+.tpl-live { --h: 104px; }
+.ex-edit { display: grid; grid-template-columns: minmax(0, 1fr) 76px 92px 48px; gap: 8px; padding-bottom: 12px; }
+.ex-edit .ex-note { grid-column: 1 / 4; }
+.ex-drop { display: grid; place-items: center; height: 48px; border: 0; border-radius: 14px; background: var(--surface-2); color: var(--text-secondary); font-size: 1.2rem; cursor: pointer; }
+.ex-drop:hover { background: var(--danger-soft); color: var(--danger-color); }
+@media (max-width: 520px) {
+  .ex-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px; }
+  .ex-edit > :first-child, .ex-edit .ex-note { grid-column: 1 / -1; }
 }
 </style>

@@ -38,60 +38,42 @@
 
 		<div v-else class="board diary-board">
 			<div class="board-stack">
-			<!-- The day's budget: each meal is its own segment, so the bar shows
-			     what every meal cost of the day, not just the total. -->
+			<!-- The day's budget: every meal is a block, and what is left is outlined. -->
 			<section class="budget card">
-				<div class="budget-main">
-					<template v-if="target">
-						<span class="big mono" :class="{ over: left < 0 }">{{ fmt(Math.abs(left)) }}</span>
-						<span class="big-unit">{{ left < 0 ? 'kcal over' : 'kcal left' }}</span>
-					</template>
-					<template v-else>
-						<span class="big mono">{{ fmt(totals.kcal) }}</span>
-						<span class="big-unit">kcal eaten</span>
-					</template>
-				</div>
+				<p class="big" :class="{ over: target && left < 0 }">
+					{{ fmt(target ? Math.abs(left) : totals.kcal) }}<small>{{ !target ? 'kcal eaten' : left < 0 ? 'kcal over' : 'kcal left' }}</small>
+				</p>
 				<p v-if="target" class="budget-sub">
-					<strong class="mono">{{ fmt(totals.kcal) }}</strong> eaten of
-					<strong class="mono">{{ fmt(target.intakeKcal) }}</strong>
-					<span v-if="target.burnKcal">, you burn about {{ fmt(target.burnKcal) }}</span>
+					{{ fmt(totals.kcal) }} eaten of {{ fmt(target.intakeKcal) }}<template v-if="target.burnKcal">. You burn about {{ fmt(target.burnKcal) }}</template>
 				</p>
 				<p v-else-if="fuel.blocked.value" class="budget-sub">
-					<router-link :to="fuel.blocked.value === 'weight' ? '/schedule' : '/profile'">
+					<router-link :to="fuel.blocked.value === 'weight' ? '/schedule?open=weight' : '/profile'">
 						{{ fuel.blocked.value === 'weight' ? 'Log a weigh-in' : 'Add your body stats' }}
 					</router-link>
 					to get a daily calorie target.
 				</p>
 				<p v-else class="budget-sub">No calorie target for this day. The plan starts this week.</p>
+
+				<div v-if="target || segments.length" class="bar" role="img" :aria-label="`${fmt(totals.kcal)} kcal eaten${target ? ` of ${fmt(target.intakeKcal)}` : ''}`">
+					<span v-for="s in segments" :key="s.key" class="seg" :class="s.key" :style="{ flexGrow: s.kcal }" :title="`${s.label}: ${fmt(s.kcal)} kcal`"><i v-if="s.pct > 22">{{ s.label }}</i></span>
+					<span v-if="target && left > 0" class="seg rest" :style="{ flexGrow: left }" />
+				</div>
+				<ul v-if="segments.length" class="meal-key"><li v-for="s in segments" :key="s.key"><i :class="s.key" />{{ s.label }} {{ fmt(s.kcal) }}</li></ul>
+
+				<div v-if="target" class="macros">
+					<div v-for="m in macroRows" :key="m.label">
+						<p><b>{{ Math.round(m.eaten) }}</b><small>of {{ m.goal }} g</small></p>
+						<div class="macro-track"><span :style="{ width: Math.min(100, (m.eaten / (m.goal || 1)) * 100) + '%' }" /></div>
+						<p class="macro-name"><strong>{{ m.label }}</strong> {{ m.goal - m.eaten >= 1 ? `${Math.round(m.goal - m.eaten)} g to go` : 'covered' }}</p>
+					</div>
+				</div>
+
 				<p v-if="weekLine" class="week-line" :class="weekLine.tone">{{ weekLine.text }}</p>
 				<p v-if="target" class="goal-line">
-					<span v-if="goalInfo">
-						<strong>{{ goalInfo.label }}</strong><template v-if="goalInfo.cutEnd">: cutting until {{ goalInfo.cutEnd }}, then holding weight to race day</template>
-					</span>
+					<span v-if="goalInfo"><strong>{{ goalInfo.label }}</strong><template v-if="goalInfo.cutEnd">: cutting until {{ goalInfo.cutEnd }}, then holding weight to race day</template></span>
 					<span v-else>No body goal picked.</span>
 					<router-link :to="{ path: '/schedule', query: { open: 'fuel' } }">{{ goalInfo ? 'Change' : 'Pick one' }}</router-link>
 				</p>
-
-				<div v-if="target" class="bar" role="img" :aria-label="`${fmt(totals.kcal)} of ${fmt(target.intakeKcal)} kcal eaten`">
-					<div class="bar-track">
-						<span v-for="s in segments" :key="s.key" class="seg" :class="s.key"
-							:style="{ width: s.pct + '%' }" :title="`${s.label}: ${fmt(s.kcal)} kcal`" />
-					</div>
-					<span class="bar-target" :style="{ left: targetPct + '%' }" />
-				</div>
-
-				<div v-if="target" class="macros">
-					<div v-for="m in macroRows" :key="m.label" class="macro">
-						<div class="macro-top">
-							<span>{{ m.label }}</span>
-							<span class="mono"><strong>{{ m.eaten }}</strong> / {{ m.goal }} g</span>
-						</div>
-						<div class="macro-track"><span :style="{ width: Math.min(100, (m.eaten / (m.goal || 1)) * 100) + '%' }" /></div>
-						<div v-if="m.label === 'Protein' && m.goal && m.goal - m.eaten >= 1" class="macro-left">
-							{{ Math.round(m.goal - m.eaten) }} g to go
-						</div>
-					</div>
-				</div>
 			</section>
 
 			<!-- One surface, four ruled sections: a day reads as one list, not four boxes. -->
@@ -104,16 +86,13 @@
 				</div>
 				<div v-for="slot in MEAL_SLOTS" :key="slot.key" class="meal">
 					<div class="meal-head">
-						<span class="meal-dot" :class="slot.key" />
 						<h2>{{ slot.label }}</h2>
-						<span class="meal-kcal mono">{{ bySlot[slot.key].total ? fmt(bySlot[slot.key].total) + ' kcal' : '' }}</span>
-						<button v-if="shown.length && !bySlot[slot.key].items.length && prevBySlot[slot.key].length && adding !== slot.key"
+						<span class="meal-kcal">{{ bySlot[slot.key].total ? fmt(bySlot[slot.key].total) + ' kcal' : '' }}</span>
+						<button v-if="shown.length && !bySlot[slot.key].items.length && prevBySlot[slot.key].length"
 							class="copy-btn" :disabled="copying" :title="prevBySlot[slot.key].map(e => e.name).join(', ')" @click="copy(slot.key)">
 							Same as {{ prevLabel }}
 						</button>
-						<button v-if="adding !== slot.key" class="add-btn" @click="openAdd(slot.key)">
-							<n-icon :component="AddOutline" /> Add
-						</button>
+						<button class="add-btn" :aria-label="`Add to ${slot.label.toLowerCase()}`" @click="openAdd(slot.key)"><n-icon :component="AddOutline" /></button>
 					</div>
 
 					<ul v-if="bySlot[slot.key].items.length" class="entries">
@@ -124,76 +103,42 @@
 									<template #suffix>{{ e.grams ? 'g' : 'kcal' }}</template>
 								</n-input-number>
 								<n-select v-model:value="editSlot" :options="slotOptions" class="edit-slot" />
-								<span class="edit-kcal mono">{{ editPreview != null ? `${fmt(editPreview)} kcal` : '' }}</span>
+								<span class="edit-kcal">{{ editPreview != null ? `${fmt(editPreview)} kcal` : '' }}</span>
 								<n-button size="small" quaternary @click="editingId = null">Cancel</n-button>
 								<n-button size="small" type="primary" attr-type="submit" :disabled="!editAmount">Save</n-button>
 							</form>
 							<template v-else>
 								<button class="entry-name" :disabled="e.id < 0" :title="e.id < 0 ? '' : 'Change amount or meal'" @click="startEdit(e)">{{ e.name }}</button>
 								<span class="entry-sub">{{ e.id < 0 ? 'Waiting for connection' : entrySub(e) }}</span>
-								<span class="entry-kcal mono">{{ fmt(e.kcal) }}</span>
+								<span class="entry-kcal">{{ fmt(e.kcal) }}</span>
 								<button class="del-btn" :aria-label="`Remove ${e.name}`" @click="remove(e)">
 									<n-icon :component="CloseOutline" />
 								</button>
 							</template>
 						</li>
 					</ul>
-
-					<form v-if="adding === slot.key" class="add-form" @submit.prevent="save">
-						<n-select
-							ref="pickerRef"
-							v-model:value="pick"
-							:options="pickOptions"
-							filterable
-							@search="query = $event"
-							placeholder="Search your foods and meals"
-							class="f-pick"
-						/>
-						<template v-if="picked?.kind === 'quick'">
-							<n-input-number v-model:value="quickKcal" :min="0" :max="10000" :show-button="false" placeholder="kcal" class="f-num">
-								<template #suffix>kcal</template>
-							</n-input-number>
-						</template>
-						<div v-else class="f-amount">
-							<n-input-number v-model:value="amount" :min="unit === 'serving' ? 0.25 : 1" :max="10000" :show-button="false"
-								placeholder="Amount" class="f-num">
-								<template v-if="!serving" #suffix>g</template>
-							</n-input-number>
-							<n-select v-if="serving" :value="unit" :options="unitOptions" class="f-unit" @update:value="setUnit" />
-						</div>
-						<span class="f-preview mono">{{ preview ? `${fmt(preview.kcal)} kcal` : '' }}</span>
-						<div class="f-actions">
-							<span v-if="!foods.length && !mealFoods.length" class="f-hint">
-								Tip: add foods under <button type="button" class="link" @click="tab = 'foods'">Foods</button> to log by weight.
-							</span>
-							<n-button size="small" quaternary @click="adding = null">Cancel</n-button>
-							<n-button size="small" type="primary" attr-type="submit" :loading="saving" :disabled="!preview">Add</n-button>
-						</div>
-					</form>
 				</div>
 			</section>
 			</div>
 
-			<!-- Two weeks at a glance: each bar is a day, the tick its target. Click a day to open it. -->
+			<!-- Two weeks at a glance, stacked by meal. Point at a day to read it, click to open it. -->
 			<section v-if="historyDays.some(d => d.kcal != null)" class="history card">
-				<div class="h-head">
-					<h2>Last two weeks</h2>
-					<span class="h-legend"><span class="h-sw" /> Target</span>
-				</div>
-				<p v-if="historySummary" class="h-sum">{{ historySummary }}</p>
-				<div class="h-chart">
-					<button v-for="d in historyDays" :key="d.date" class="h-col"
-						:class="{ today: d.date === todayISO(), selected: d.date === date, empty: d.kcal == null }"
-						:aria-label="d.aria" :title="d.aria" @click="date = d.date">
+				<ChartHead :value="historyHead.value" unit="kcal" :note="historyHead.note" :trend="historyHead.trend" />
+				<div class="h-chart" @pointerleave="reading = null">
+					<button v-for="(d, i) in historyDays" :key="d.date" class="h-col" :class="{ selected: d.date === date, dim: reading !== null && reading !== i }"
+						:aria-label="d.aria" @click="date = d.date" @pointerenter="reading = i" @focus="reading = i" @blur="reading = null">
 						<span class="h-plot">
-							<span v-if="d.kcal != null" class="h-bar" :style="{ height: (d.kcal / historyMax) * 100 + '%' }" />
-							<span v-if="d.target" class="h-target" :style="{ bottom: (d.target / historyMax) * 100 + '%' }" />
+							<i v-for="m in d.meals" :key="m.key" :class="m.key" :style="{ height: (m.kcal / historyMax) * 100 + '%' }" />
+							<u v-if="d.target" :style="{ bottom: (d.target / historyMax) * 100 + '%' }" />
 						</span>
 						<span class="h-day">{{ d.label }}</span>
 					</button>
 				</div>
+				<ul class="meal-key"><li v-for="m in MEAL_SLOTS" :key="m.key"><i :class="m.key" />{{ m.label }}</li><li><i class="line" />Target</li></ul>
 			</section>
 		</div>
+		<FoodPicker :slot-key="adding" :slot-label="addingLabel" :recent="recent" :saving="saving"
+			:left="target ? left : null" @close="adding = null" @add="addAll" @library="adding = null; tab = 'foods'" />
 	</div>
 </template>
 
@@ -205,13 +150,15 @@ import { AddOutline, ChevronBackOutline, ChevronForwardOutline, CloseOutline, Co
 import { addDays, format, parseISO, startOfWeek } from 'date-fns'
 import { db, MISSING_MEALS } from '@/db'
 import { useFuelPlan } from '@/fuel'
-import { foodMissingTable, foods, foodsById, loadFoodLibrary, mealFoods, savedMeals } from '@/food'
+import { foodMissingTable, foods, loadFoodLibrary, savedMeals } from '@/food'
 import { hydrateSettings, settings } from '@/settings'
 import { BODY_GOALS } from '@/utils/energy'
 import { dailyWeights, hillOf, kmOf, loadStats, raceGoals, recordedOf, sportOf, workouts } from '@/stats'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
-import { copyEntries, kcalByDate, MEAL_SLOTS, mealTotals, portion, rescaleEntry, weekBalance } from '@/utils/meals'
+import { copyEntries, kcalByDate, MEAL_SLOTS, mealTotals, rescaleEntry, weekBalance } from '@/utils/meals'
 import { flushMeals, isNetworkError, pendingMeals, queueMeal, unqueueMeal } from '@/mealQueue'
+import ChartHead from '@/components/charts/ChartHead.vue'
+import FoodPicker, { type PickedFood } from '@/components/food/FoodPicker.vue'
 import FoodsPanel from '@/components/food/FoodsPanel.vue'
 import SavedMealsPanel from '@/components/food/SavedMealsPanel.vue'
 import type { MealEntry, MealSlot } from '@/types'
@@ -329,11 +276,14 @@ async function saveEdit(e: MealEntry) {
 
 // ─── the last two weeks ───────────────────────────────────────────────────────
 const HISTORY_DAYS = 14
-const history = ref(new Map<string, number>())
+const history = ref<MealEntry[]>([])
+const historyKcal = computed(() => kcalByDate(history.value))
+/** The day being pointed at. */
+const reading = ref<number | null>(null)
 
 async function refreshHistory() {
 	const to = todayISO()
-	try { history.value = kcalByDate(await db.getMealEntries(format(addDays(parseISO(to), 1 - HISTORY_DAYS), 'yyyy-MM-dd'), to)) }
+	try { history.value = await db.getMealEntries(format(addDays(parseISO(to), 1 - HISTORY_DAYS), 'yyyy-MM-dd'), to) }
 	catch { /* the chart is a nicety; the day still works */ }
 }
 
@@ -342,25 +292,31 @@ const historyDays = computed(() => {
 	return Array.from({ length: HISTORY_DAYS }, (_, i) => {
 		const day = addDays(t, i + 1 - HISTORY_DAYS)
 		const d = format(day, 'yyyy-MM-dd')
-		const kcal = history.value.get(d) ?? null
+		const kcal = historyKcal.value.get(d) ?? null
 		const target = fuel.dayFuel(d)?.intakeKcal ?? null
 		const aria = `${format(day, 'EEE d MMM')}: ${kcal == null ? 'nothing logged' : `${fmt(kcal)} kcal`}${target ? ` of ${fmt(target)}` : ''}`
-		return { date: d, kcal, target, label: format(day, 'EEEEE'), aria }
+		const meals = MEAL_SLOTS.map(m => ({ key: m.key, kcal: history.value.filter(e => e.date === d && e.meal === m.key).reduce((s, e) => s + e.kcal, 0) })).filter(m => m.kcal > 0)
+		return { date: d, day, kcal, target, meals, label: format(day, 'EEEEE'), aria }
 	})
 })
 const historyMax = computed(() => Math.max(1, ...historyDays.value.flatMap(d => [d.kcal ?? 0, d.target ?? 0])) * 1.05)
 
-/** Today is still in progress, so the summary covers finished days only. */
-const historySummary = computed(() => {
+/** The day pointed at, or the average: over finished days only, because today is still in progress. */
+const historyHead = computed(() => {
+	const at = reading.value === null ? null : historyDays.value[reading.value]
+	if (at) {
+		const off = at.kcal !== null && at.target ? at.kcal - at.target : null
+		return { value: at.kcal === null ? '0' : fmt(at.kcal), note: `${format(at.day, 'EEEE d MMMM')}${at.kcal === null ? ', nothing logged' : ''}`, trend: off === null ? null : `${fmt(Math.abs(off))} ${off < 0 ? 'under' : 'over'} target` }
+	}
 	const done = historyDays.value.filter(d => d.kcal != null && d.date !== todayISO())
-	if (!done.length) return ''
-	const avg = done.reduce((s, d) => s + d.kcal!, 0) / done.length
+	if (!done.length) return { value: fmt(totals.value.kcal), note: 'So far today', trend: null }
 	const targeted = done.filter(d => d.target)
 	const close = targeted.filter(d => Math.abs(d.kcal! - d.target!) <= d.target! * 0.1).length
-	const days = `${done.length} logged ${done.length === 1 ? 'day' : 'days'}`
-	return targeted.length >= 3
-		? `You averaged ${fmt(avg)} kcal over ${days}, and were within 10% of target on ${close} of ${targeted.length}.`
-		: `You averaged ${fmt(avg)} kcal over ${days}.`
+	return {
+		value: fmt(done.reduce((s, d) => s + d.kcal!, 0) / done.length),
+		note: `A day on average, over ${done.length} logged ${done.length === 1 ? 'day' : 'days'} in two weeks`,
+		trend: targeted.length >= 3 ? `Close to target ${close} of ${targeted.length} days` : null,
+	}
 })
 
 /**
@@ -388,7 +344,6 @@ const scale = computed(() => Math.max(target.value?.intakeKcal ?? 0, totals.valu
 const segments = computed(() => MEAL_SLOTS.map(s => ({
 	...s, kcal: bySlot.value[s.key].total, pct: (bySlot.value[s.key].total / scale.value) * 100,
 })).filter(s => s.kcal > 0))
-const targetPct = computed(() => ((target.value?.intakeKcal ?? 0) / scale.value) * 100)
 
 const macroRows = computed(() => {
 	const m = target.value?.macros
@@ -400,9 +355,8 @@ const macroRows = computed(() => {
 })
 
 const entrySub = (e: MealEntry) => {
-	const macros = [[e.protein_g, 'P'], [e.carbs_g, 'C'], [e.fat_g, 'F']]
-		.filter(([g]) => g != null).map(([g, l]) => `${Math.round(g as number)}${l}`).join(' ')
-	return [e.grams ? `${Math.round(e.grams)} g` : '', macros].filter(Boolean).join(' · ')
+	const macros = e.protein_g != null ? `${Math.round(e.protein_g)} g protein` : ''
+	return [e.grams ? `${Math.round(e.grams)} g` : '', macros].filter(Boolean).join(', ')
 }
 
 function handleError(err: unknown, action: string) {
@@ -435,127 +389,32 @@ async function syncPending() {
 }
 
 // ─── adding ───────────────────────────────────────────────────────────────────
-//
-// One picker for everything: library foods, saved meals (logged by grams of
-// the finished dish), and a typed name that isn't in the library (quick add,
-// by kcal). Options you logged recently come first.
 
 const adding = ref<MealSlot | null>(null)
 const saving = ref(false)
-const pickerRef = ref<{ focusInput: () => void }[] | null>(null)
-const pick = ref<string | null>(null)
-const amount = ref<number | null>(null)
-const unit = ref<'g' | 'serving'>('g')
-const quickKcal = ref<number | null>(null)
-const query = ref('')
-
-const recency = computed(() => {
-	const rank = new Map<string, number>()
-	recent.value.forEach((e, i) => {
-		const key = e.saved_meal_id ? `m:${e.saved_meal_id}` : e.food_id ? `f:${e.food_id}` : null
-		if (key && !rank.has(key)) rank.set(key, i)
-	})
-	return rank
-})
-
-const pickOptions = computed(() => {
-	const r = (k: string) => recency.value.get(k) ?? Infinity
-	const opts = [
-		...mealFoods.value.map(m => ({ value: `m:${m.meal.id}`, label: `${m.meal.name} · meal, ${Math.round(m.kcal_per_100g)} kcal/100 g` })),
-		...foods.value.map(f => ({ value: `f:${f.id}`, label: `${f.name} · ${Math.round(f.kcal_per_100g)} kcal/100 g` })),
-	]
-	opts.sort((a, b) => r(a.value) - r(b.value) || a.label.localeCompare(b.label))
-	// Last, so Enter picks a real match when there is one.
-	const quick = (name: string) => ({ value: `q:${name}`, label: `Quick add “${name}” by kcal` })
-	const q = query.value.trim()
-	if (q) opts.push(quick(q))
-	// Keep a chosen quick add listed after the search text clears, or the box shows its raw value.
-	if (pick.value?.startsWith('q:') && pick.value !== `q:${q}`) opts.push(quick(pick.value.slice(2)))
-	return opts
-})
-
-const picked = computed(() => {
-	const v = pick.value
-	if (!v) return null
-	if (v.startsWith('q:')) return { kind: 'quick' as const, name: v.slice(2) }
-	const id = Number(v.slice(2))
-	if (v.startsWith('m:')) {
-		const m = mealFoods.value.find(x => x.meal.id === id)
-		return m ? { kind: 'meal' as const, name: m.meal.name, per100: m, defaultGrams: m.totalGrams, id } : null
-	}
-	const f = foodsById.value.get(id)
-	return f ? { kind: 'food' as const, name: f.name, per100: f, defaultGrams: 100, id } : null
-})
-
-/** A food with a serving size can be logged as "2 eggs" as well as by weight. */
-const serving = computed(() => {
-	const p = picked.value
-	return p?.kind === 'food' && p.per100.serving_g ? { g: p.per100.serving_g, name: p.per100.serving_name || 'serving' } : null
-})
-const unitOptions = computed(() => (serving.value
-	? [{ label: 'g', value: 'g' }, { label: `× ${serving.value.name} (${Math.round(serving.value.g)} g)`, value: 'serving' }]
-	: []))
-const grams = computed(() => {
-	if (amount.value == null) return null
-	return unit.value === 'serving' && serving.value ? amount.value * serving.value.g : amount.value
-})
-
-/** Switching unit keeps the same weight, so the kcal preview doesn't jump. */
-function setUnit(u: 'g' | 'serving') {
-	const s = serving.value
-	if (s && amount.value != null && u !== unit.value) {
-		amount.value = u === 'serving' ? Math.round((amount.value / s.g) * 4) / 4 || 0.25 : Math.round(amount.value * s.g)
-	}
-	unit.value = u
-}
-
-// One serving if the food has one, the whole recipe for a meal, else 100 g; always editable.
-watch(picked, p => {
-	if (!p || p.kind === 'quick') return
-	if (serving.value) { unit.value = 'serving'; amount.value = 1 }
-	else { unit.value = 'g'; amount.value = p.defaultGrams }
-})
-
-const preview = computed(() => {
-	const p = picked.value
-	if (!p) return null
-	if (p.kind === 'quick') return quickKcal.value != null ? { kcal: quickKcal.value, protein_g: null, carbs_g: null, fat_g: null } : null
-	return grams.value ? portion(p.per100, grams.value) : null
-})
-
-function resetForm() { pick.value = null; amount.value = null; unit.value = 'g'; quickKcal.value = null; query.value = '' }
+const addingLabel = computed(() => MEAL_SLOTS.find(s => s.key === adding.value)?.label ?? '')
 
 function openAdd(slot: MealSlot) {
-	resetForm()
 	editingId.value = null
 	adding.value = slot
-	nextTick(() => pickerRef.value?.[0]?.focusInput())
 }
 
-async function save() {
-	const p = picked.value, n = preview.value
-	if (!p || !n || !adding.value) return
+async function addAll(picked: PickedFood[]) {
+	if (!adding.value) return
 	saving.value = true
-	const payload = {
-		date: date.value, meal: adding.value, name: p.name.trim().slice(0, 120),
-		kcal: Math.round(n.kcal), protein_g: n.protein_g, carbs_g: n.carbs_g, fat_g: n.fat_g,
-		grams: p.kind === 'quick' || grams.value == null ? null : Math.round(grams.value * 10) / 10,
-		food_id: p.kind === 'food' ? p.id : null,
-		saved_meal_id: p.kind === 'meal' ? p.id : null,
-	}
+	const list = picked.map(p => ({ ...p, date: date.value, meal: adding.value! }))
 	try {
-		const row = await db.addMealEntry(payload)
-		entries.value = [...entries.value, row]
-		recent.value = [row, ...recent.value]
+		const rows = await db.addMealEntries(list)
+		if (list[0].date === date.value) entries.value = [...entries.value, ...rows]
+		recent.value = [...rows, ...recent.value]
 		refreshHistory()
 	} catch (err) {
 		if (!isNetworkError(err)) { handleError(err, 'add that food'); return }
-		queueMeal(payload)
+		list.forEach(queueMeal)
 		pending.value = pendingMeals()
 		message.info("No connection. It's saved on this device and will sync when you're back online.")
 	} finally { saving.value = false }
-	resetForm()
-	nextTick(() => pickerRef.value?.[0]?.focusInput())
+	adding.value = null
 }
 
 async function remove(e: MealEntry) {
@@ -586,95 +445,75 @@ onMounted(async () => {
 .food-head { margin-bottom: 0; }
 .day-nav { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .day-label { min-width: 140px; text-align: center; font-size: 0.92rem; font-weight: 600; color: var(--text-color); }
-.nav-btn, .today-btn, .add-btn, .del-btn, .link {
+.nav-btn, .today-btn, .add-btn, .del-btn {
 	display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 	border: none; background: none; color: var(--text-secondary); cursor: pointer; font: inherit;
 }
 .nav-btn { width: 36px; height: 36px; border-radius: 50%; font-size: 1.05rem; }
 .nav-btn:hover, .del-btn:hover { background: var(--surface-hover); color: var(--text-color); }
 .today-btn { padding: 6px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; color: var(--primary-color); background: var(--primary-soft); }
-.link { padding: 0; color: var(--primary-color); text-decoration: underline; text-underline-offset: 2px; }
 
 .tabbar { margin: -4px 0 0; }
 /* The diary is the page; the two-week chart sits beside it on a wide screen. */
 @media (min-width: 1080px) { .diary-board { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 
-.card { padding: 20px 22px; }
-.lib-card { padding: 22px; }
-@media (max-width: 520px) { .card, .lib-card { padding: 16px; } }
+.card { padding: 26px 28px; }
+@media (max-width: 520px) { .card { padding: 20px 18px; } }
+.card p { margin: 0; }
+
+/* One hue from light to deep through the day, so the bar reads as one day. */
+.breakfast { --meal: var(--meal-1); }
+.lunch { --meal: var(--meal-2); }
+.dinner { --meal: var(--meal-3); }
+.snack { --meal: var(--meal-4); }
 
 /* ─── budget ─── */
-.budget { display: flex; flex-direction: column; gap: 6px; }
-.budget-main { display: flex; align-items: baseline; gap: 8px; }
-.big { font-size: 3rem; font-weight: 600; line-height: 1; letter-spacing: -0.03em; color: var(--text-color); }
+.big { font-size: clamp(3.6rem, 9vw, 5.4rem); font-weight: 800; font-stretch: 114%; line-height: 0.95; letter-spacing: -0.055em; font-variant-numeric: tabular-nums; }
+.big small { margin-left: 0.2em; font-size: 0.26em; font-weight: 650; font-stretch: 100%; letter-spacing: -0.01em; color: var(--text-secondary); }
 .big.over { color: var(--danger-color); }
-.big-unit { font-size: 0.95rem; color: var(--text-muted); }
-.budget-sub { margin: 4px 0 0; font-size: 0.9rem; color: var(--text-secondary); }
-.budget-sub strong { color: var(--text-color); font-weight: 600; }
-.budget-sub a { color: var(--primary-color); }
+.budget-sub { margin-top: 10px !important; color: var(--text-secondary); }
+.budget-sub a, .goal-line a { color: var(--primary-color); font-weight: 650; }
+.bar { display: flex; gap: 4px; height: 62px; margin: 22px 0 12px; }
+.seg { flex: 1 1 0; min-width: 4px; display: flex; align-items: flex-end; padding: 0; border-radius: 10px; background: var(--meal); transition: flex-grow 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); overflow: hidden; }
+.seg i { padding: 0 0 8px 11px; font-style: normal; font-weight: 700; font-size: 0.86rem; color: #14100a; }
+.seg.dinner i { color: var(--meal-3-ink); }
+.seg.snack i { color: #fff; }
+.seg.rest { background: none; box-shadow: inset 0 0 0 2px var(--border-strong); }
+.meal-key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; font-size: 0.88rem; color: var(--text-secondary); }
+.meal-key li { display: inline-flex; align-items: center; gap: 7px; }
+.meal-key i { width: 13px; height: 13px; border-radius: 4px; background: var(--meal); }
+.meal-key .line { height: 3px; border-radius: 2px; background: var(--text-color); }
 
-.bar { position: relative; padding: 4px 0; margin-top: 12px; }
-.bar-track { display: flex; gap: 2px; height: 14px; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
-.seg { height: 100%; transition: width 0.35s ease; }
-.bar-target { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text-color); border-radius: 1px; }
+.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 28px; }
+.macros b { font-size: 1.9rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.macros small { margin-left: 5px; font-size: 0.86rem; color: var(--text-secondary); white-space: nowrap; }
+.macro-track { height: 20px; margin: 5px 0 8px; border-radius: 7px; box-shadow: inset 0 0 0 2px var(--border-strong); overflow: hidden; }
+.macro-track span { display: block; height: 100%; border-radius: 7px; background: var(--primary-color); transition: width 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.macro-name { font-size: 0.88rem; line-height: 1.4; color: var(--text-secondary); }
+.macro-name strong { display: block; color: var(--text-color); }
+@media (max-width: 480px) { .macros { gap: 12px; } .macros small { display: block; margin: 0; } }
 
-/* Breakfast to snacks runs light to deep along the app's own orange, so the
-   bar reads as one day rather than four unrelated categories. */
-.breakfast { --meal: #f7c39a; }
-.lunch { --meal: #f3a268; }
-.dinner { --meal: #e0640b; }
-.snack { --meal: #9c4a12; }
-.seg, .meal-dot { background: var(--meal); }
-/* On paper the palest step disappears into the track. */
-:global(html[data-theme='light']) .breakfast { --meal: #e9a46e; }
-
-.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
-.macro-top { display: flex; justify-content: space-between; gap: 6px; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 6px; }
-.macro-top strong { color: var(--text-color); font-weight: 600; }
-.macro-left { margin: 5px 0 0; font-size: 0.74rem; color: var(--text-muted); }
-.goal-line { margin: 8px 0 0; font-size: 0.78rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
-.goal-line strong { color: var(--text-secondary); font-weight: 600; }
-.goal-line a { color: var(--primary-color); margin-left: auto; }
-.week-line { margin: 8px 0 0; font-size: 0.8rem; line-height: 1.45; color: var(--text-muted); }
-.week-line.warn { color: var(--warning-color); }
-.week-line.over { color: var(--text-secondary); }
-.macro-track { height: 5px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.macro-track span { display: block; height: 100%; background: var(--text-secondary); border-radius: 999px; transition: width 0.35s ease; }
-@media (max-width: 480px) { .macros { gap: 12px; } .macro-top { flex-direction: column; } }
+.week-line { margin-top: 24px !important; line-height: 1.5; color: var(--text-secondary); }
+.week-line.warn { padding: 14px 16px; border-radius: 16px; background: var(--warning-soft); color: var(--text-color); }
+.goal-line { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 14px !important; color: var(--text-secondary); }
+.goal-line strong { color: var(--text-color); }
 
 /* ─── the day's list ─── */
-.day { padding-top: 6px; padding-bottom: 6px; }
-.meal { padding: 14px 0; border-bottom: 1px solid var(--border-color); }
-.meal:last-child { border-bottom: none; }
-.meal-head { display: flex; align-items: center; gap: 10px; min-height: 34px; }
-.meal-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.meal-head h2 { margin: 0; font-size: 1.02rem; font-weight: 600; font-family: var(--font-display); }
-.meal-kcal { font-size: 0.88rem; color: var(--text-muted); }
-.add-btn { margin-left: auto; padding: 6px 12px; border-radius: 999px; font-size: 0.86rem; font-weight: 600; color: var(--primary-color); }
-.add-btn:hover { background: var(--primary-soft); }
+.day { padding-top: 10px; padding-bottom: 10px; }
+.meal { padding: 16px 0; }
+.meal + .meal { border-top: 1px solid var(--border-color); }
+.meal-head { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.meal-head h2 { margin: 0; font-size: 1.35rem; font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; }
+.meal-kcal { color: var(--text-secondary); font-weight: 600; }
+.add-btn { width: 44px; height: 44px; margin-left: auto; flex: none; border-radius: 50%; background: var(--primary-soft); color: var(--primary-color); font-size: 1.4rem; }
+.add-btn:hover { background: var(--primary-fill); color: var(--on-primary); }
 
-.entries { list-style: none; margin: 6px 0 0; padding: 0 0 0 20px; }
-.entry { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 32px; align-items: center; gap: 12px; min-height: 42px; font-size: 0.94rem; }
-.entry + .entry { border-top: 1px solid var(--border-subtle); }
+.entries { list-style: none; margin: 4px 0 0; padding: 0; }
+.entry { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; column-gap: 12px; padding: 7px 0; }
 .entry-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-color); }
-.entry-sub { font-size: 0.8rem; color: var(--text-muted); }
-.entry-kcal { font-weight: 600; color: var(--text-color); text-align: right; min-width: 48px; }
-.del-btn { width: 32px; height: 32px; border-radius: 50%; color: var(--text-muted); }
-@media (max-width: 520px) {
-	.entries { padding-left: 0; }
-	.entry { grid-template-columns: minmax(0, 1fr) auto 32px; row-gap: 0; padding: 6px 0; }
-	.entry-sub { grid-column: 1; grid-row: 2; }
-	.del-btn { grid-row: 1 / 3; grid-column: 3; }
-}
-
-.add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto 84px; gap: 10px; align-items: center; margin: 10px 0 2px 20px; }
-.f-preview { font-size: 0.92rem; font-weight: 600; color: var(--text-color); text-align: right; }
-.f-actions { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.f-hint { margin-right: auto; font-size: 0.82rem; color: var(--text-muted); }
-@media (max-width: 520px) {
-	.add-form { margin-left: 0; grid-template-columns: minmax(0, 1fr) 84px; }
-	.f-pick { grid-column: 1 / -1; }
-}
+.entry-sub { grid-column: 1; grid-row: 2; font-size: 0.88rem; color: var(--text-secondary); }
+.entry-kcal { grid-row: 1 / 3; grid-column: 2; font-size: 1.15rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.del-btn { grid-row: 1 / 3; grid-column: 3; width: 44px; height: 44px; border-radius: 50%; color: var(--text-secondary); font-size: 1.1rem; }
 
 .schema-warning { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--text-secondary); font-size: 0.88rem; line-height: 1.5; }
 .schema-warning .n-icon { color: var(--warning-color); font-size: 1.1rem; margin-top: 2px; }
@@ -699,39 +538,16 @@ button.entry-name:disabled { cursor: default; }
 .edit-num { width: 110px; }
 .edit-slot { width: 130px; }
 .edit-kcal { min-width: 70px; text-align: right; font-size: 0.88rem; font-weight: 600; }
-.f-amount { display: flex; gap: 6px; }
-.f-num { width: 130px; }
-.f-unit { width: 150px; }
 
 /* ─── two-week history ─── */
-.history { display: flex; flex-direction: column; gap: 6px; }
-.h-head { display: flex; align-items: baseline; gap: 10px; }
-.h-head h2 { margin: 0; font-size: 1rem; font-weight: 600; font-family: var(--font-display); }
-.h-legend { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted); }
-.h-sw { width: 14px; height: 2px; background: var(--text-color); border-radius: 1px; }
-.h-sum { margin: 0 0 6px; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary); }
-.h-chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; }
-.h-col {
-	display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 2px;
-	border: none; background: none; border-radius: var(--radius-sm); cursor: pointer; font: inherit;
-}
-.h-col:hover, .h-col.selected { background: var(--surface-hover); }
-.h-plot { position: relative; height: 110px; display: flex; align-items: flex-end; justify-content: center; }
-.h-bar { width: min(100%, 18px); border-radius: 4px 4px 0 0; background: var(--primary-color); }
-.h-col.today .h-bar { background: color-mix(in srgb, var(--primary-color) 40%, transparent); }
-.h-col.empty .h-plot::after { content: ''; width: min(100%, 18px); height: 2px; border-radius: 1px; background: var(--border-color); }
-.h-target { position: absolute; left: 50%; width: min(100%, 26px); transform: translateX(-50%); height: 2px; border-radius: 1px; background: var(--text-color); }
-.h-day { font-size: 0.74rem; color: var(--text-muted); text-align: center; }
-.h-col.selected .h-day { color: var(--text-color); font-weight: 600; }
-
-@media (max-width: 520px) {
-	.add-form { grid-template-columns: minmax(0, 1fr) 72px; }
-	.f-amount { grid-column: 1; }
-	.f-num { width: 100%; flex: 1; }
-	.f-unit { width: 130px; flex-shrink: 0; }
-	.edit-name { flex-basis: 100%; }
-	.h-chart { gap: 1px; }
-	.h-plot { height: 90px; }
-}
+.h-chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); margin: 0 -3px 14px; }
+.h-col { display: flex; flex-direction: column; gap: 8px; padding: 0 3px; border: 0; background: none; color: var(--text-secondary); font: 600 0.8rem var(--font-family); cursor: pointer; transition: opacity 0.15s; }
+.h-col.dim { opacity: 0.4; }
+.h-plot { position: relative; height: 210px; display: flex; flex-direction: column-reverse; }
+.h-plot i { flex: none; box-sizing: border-box; border-top: 2px solid transparent; border-radius: 6px; background: var(--meal) padding-box; }
+.h-plot u { position: absolute; left: -2px; right: -2px; height: 3px; margin-bottom: -1px; border-radius: 2px; background: var(--text-color); }
+.h-day { align-self: center; min-width: 26px; padding: 4px 0; border-radius: 99px; text-align: center; }
+.h-col.selected .h-day { background: var(--text-color); color: var(--background-color); font-weight: 750; }
+@media (max-width: 520px) { .edit-name { flex-basis: 100%; } .h-day { min-width: 100%; } .h-plot { height: 170px; } }
 @media (prefers-reduced-motion: reduce) { .seg, .macro-track span { transition: none; } }
 </style>

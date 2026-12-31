@@ -37,48 +37,39 @@ const addSet = (e: SessionExercise) =>
 
 const hint = (e: SessionExercise) => {
 	const last = lastFor(e.name)
-	return last ? `Last ${last.log.map(s => `${s.kg}×${s.reps}`).join(', ')}` : 'First time logged'
+	return last ? `Last time ${last.log.map(s => `${s.kg}×${s.reps}`).join(', ')}` : 'First time you log it'
 }
 </script>
 
 <template>
 	<div class="gl" @input="touched = true" @click="touched = true">
 		<fieldset v-for="(e, i) in model" :key="i + e.name" class="gl-ex">
-			<legend>
-				<span class="gl-name">{{ e.name }}</span>
-				<span class="gl-rx mono">{{ e.sets }}×{{ e.reps }}</span>
-			</legend>
-			<span class="gl-hint">{{ hint(e) }}</span>
+			<legend class="gl-name">{{ e.name }}</legend>
+			<p class="gl-hint">{{ e.sets }} × {{ e.reps }}. {{ hint(e) }}</p>
 			<div class="gl-sets">
-				<div v-for="(s, j) in e.log" :key="j" class="gl-set">
-					<span class="gl-no">{{ j + 1 }}</span>
-					<input v-model="s.kg" type="number" min="0" step="any" inputmode="decimal" placeholder="kg"
-						:aria-label="`${e.name}, set ${j + 1}, weight in kg`" />
-					<span>×</span>
-					<input v-model="s.reps" type="number" min="0" step="1" inputmode="numeric" placeholder="reps"
-						:aria-label="`${e.name}, set ${j + 1}, reps`" />
+				<div v-for="(s, j) in e.log" :key="j" class="gl-set" :class="{ done: Number(s.reps) > 0 }">
+					<label><input v-model="s.kg" type="number" min="0" step="any" inputmode="decimal" placeholder="0" :aria-label="`${e.name}, set ${j + 1}, weight in kg`" />kg</label>
+					<label><input v-model="s.reps" type="number" min="0" step="1" inputmode="numeric" placeholder="0" :aria-label="`${e.name}, set ${j + 1}, reps`" />reps</label>
 				</div>
-				<button type="button" class="gl-add" @click="addSet(e)">+ set</button>
+				<button type="button" class="gl-add" :aria-label="`Add a set of ${e.name}`" @click="addSet(e)">+</button>
 			</div>
 		</fieldset>
 	</div>
 </template>
 
 <style scoped>
-.gl { display: flex; flex-direction: column; gap: 10px; }
-.gl-ex { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 6px 10px 10px; margin: 0; min-width: 0; }
-.gl-ex legend { padding: 0 4px; display: flex; gap: 8px; align-items: baseline; }
-.gl-name { font-weight: 600; font-size: 0.85rem; }
-.gl-rx, .gl-hint { font-size: 0.73rem; color: var(--text-muted); }
-.gl-sets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: center; }
-.gl-set { display: flex; align-items: center; gap: 4px; color: var(--text-muted); }
-.gl-no { font-size: 0.7rem; width: 10px; }
-.gl-set input {
-	width: 64px; box-sizing: border-box; padding: 7px 8px; font: inherit; font-size: 0.85rem;
-	background: var(--surface-2); color: var(--text-color);
-	border: 1px solid var(--border-color); border-radius: var(--radius-sm);
-}
-.gl-set input:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 3px var(--primary-soft); }
-.gl-add { border: 1px dashed var(--border-color); background: none; color: var(--text-muted); border-radius: var(--radius-sm); padding: 5px 10px; cursor: pointer; font: inherit; font-size: 0.76rem; }
-.gl-add:hover { color: var(--primary-color); border-color: var(--primary-color); }
+.gl { display: flex; flex-direction: column; gap: 24px; }
+.gl-ex { border: 0; padding: 0; margin: 0; min-width: 0; }
+.gl-name { padding: 0; font-size: 1.1rem; font-weight: 750; letter-spacing: -0.02em; }
+.gl-hint { margin: 2px 0 10px; font-size: 0.86rem; color: var(--text-secondary); }
+/* A block per set, filled in the gym's colour once it has reps. */
+.gl-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; }
+.gl-set { display: flex; flex-direction: column; padding: 8px 12px 10px; border-radius: 14px; background: var(--surface-2); transition: background 0.2s; }
+.gl-set.done { background: color-mix(in srgb, var(--color-gym-primary) 30%, var(--surface-elevated)); }
+.gl-set label { display: flex; align-items: baseline; gap: 4px; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); }
+.gl-set input { min-height: 40px !important; padding: 0 !important; border-radius: 0 !important; background: none !important; font-size: 1.4rem !important; font-weight: 800 !important; letter-spacing: -0.03em; appearance: textfield; -moz-appearance: textfield; border: 0 !important; border-bottom: 2px solid transparent !important; }
+.gl-set input:focus { border-bottom-color: var(--primary-color) !important; }
+.gl-set input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.gl-add { min-height: 98px; border: 2px dashed var(--border-strong); border-radius: 14px; background: none; color: var(--text-secondary); font: 700 1.5rem var(--font-family); cursor: pointer; }
+.gl-add:hover { background: var(--surface-2); color: var(--text-color); }
 </style>

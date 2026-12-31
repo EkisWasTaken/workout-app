@@ -1,21 +1,22 @@
 <script setup lang="ts">
 /**
- * The road to your goal: fitness so far, the climb still ahead, and the races on
- * the way. The axis is read as finish times for that race, so higher is faster.
+ * The road to your goal: a step for every week so far, and the steps still to
+ * climb before race day. Heights are read as finish times, so higher is faster.
  *
- * The line moves after every steady run: hard efforts set it, and easy-run
+ * The estimate moves after every steady run: hard efforts set it, and easy-run
  * pace at the same heart rate carries it between them.
  */
 import { computed, ref } from 'vue'
 import { differenceInCalendarDays, parseISO, format } from 'date-fns'
 import HowItWorks from '@/components/stats/HowItWorks.vue'
-import TimeSeriesChart, { type ChartSeries, type GoalLine, type Highlight } from '@/components/charts/TimeSeriesChart.vue'
-import { currentVdot, fitnessLine, vdotSamples } from '@/fitness'
-import { activities, hrSettings } from '@/stats'
-import { aerobicPacePoints } from '@/utils/progress'
+import ChartHead from '@/components/charts/ChartHead.vue'
+import PlotBox from '@/components/charts/PlotBox.vue'
+import RoadPlot from '@/components/charts/RoadPlot.vue'
+import type { RoadStep } from '@/utils/weekGraphs'
+import { vdotSamples } from '@/fitness'
+import { chooseGoal, estimate, gapSecs, goal, nowSecs, nowVdot, timeAt } from '@/goalEstimate'
 import { targets } from '@/settings'
-import { fmtTime, raceTimeOnCourse } from '@/utils/vdot'
-import { estimatedFitness, goalPath, pickMainGoal } from '@/utils/home'
+import { fmtTime } from '@/utils/vdot'
 
 const props = defineProps<{
 	today: string
@@ -23,65 +24,31 @@ const props = defineProps<{
 	compact?: boolean
 }>()
 
-const KEY = 'homeGoal'
-const read = () => { try { return localStorage.getItem(KEY) } catch { return null } }
-const chosen = ref<string | null>(read())
-function choose(key: string) {
-	chosen.value = key
-	try { localStorage.setItem(KEY, key) } catch { /* storage blocked */ }
-}
-
 const upcoming = computed(() => targets.value
 	.filter(t => t.date !== null && t.date >= props.today)
 	.sort((a, b) => a.date!.localeCompare(b.date!)))
-const goal = computed(() => pickMainGoal(targets.value, props.today, chosen.value))
 const days = computed(() => goal.value ? differenceInCalendarDays(parseISO(goal.value.date), parseISO(props.today)) : 0)
 
-const timeAt = (vdot: number) => raceTimeOnCourse(vdot, goal.value!.distanceM, goal.value!.terrainFactor)
+const at = (d: string) => parseISO(d).getTime()
 
-/** Fitness that moves with every steady run, anchored on your hard efforts. */
-const pace = computed(() => aerobicPacePoints(activities.value, hrSettings.value.maxHR, hrSettings.value.restHR))
-const estimate = computed(() => estimatedFitness(fitnessLine.value, pace.value))
-const nowVdot = computed(() => estimate.value[estimate.value.length - 1]?.y ?? currentVdot.value)
-const nowSecs = computed(() => goal.value && nowVdot.value !== null ? timeAt(nowVdot.value) : null)
-const gapSecs = computed(() => nowSecs.value === null || !goal.value ? null : nowSecs.value - goal.value.goalTimeSecs)
-
-const data = computed(() => goal.value && nowVdot.value !== null
-	? goalPath(
-		estimate.value.map(e => ({ date: format(e.x, 'yyyy-MM-dd'), vdot: e.y, sourceDate: e.source })),
-		nowVdot.value, goal.value, props.today, targets.value.filter(t => t.kind === 'race'))
-	: null)
-
-/** The hard efforts the estimate stands on, ringed where they happened. */
+/** The hard efforts the estimate stands on, marked where they happened. */
 const efforts = computed(() => {
 	const days = new Set(estimate.value.map(e => e.source))
-	return vdotSamples.value
-		// Only those inside the drawn line, so no ring floats off its start.
-		.filter(s => days.has(s.date) && parseISO(s.date).getTime() >= (estimate.value[0]?.x ?? 0))
-		.map(s => ({ x: parseISO(s.date).getTime(), y: s.vdot, note: s.label, emphasis: true }))
+	return vdotSamples.value.filter(s => days.has(s.date)).map(s => ({ x: at(s.date), note: s.label }))
 })
+const races = computed(() => targets.value
+	.filter(r => r.kind === 'race' && r.date && r.date > props.today && r.date < goal.value!.date)
+	.map(r => ({ x: at(r.date!), note: `${r.name}, ${format(parseISO(r.date!), 'd MMMM')}` })))
 
-const series = computed<ChartSeries[]>(() => {
-	const d = data.value
-	if (!d) return []
-	return [
-		{ key: 'actual', label: 'Estimated fitness', kind: 'line', color: 'var(--primary-color)', width: 3, area: true, connectGaps: true, points: d.actual },
-		{ key: 'efforts', label: 'Hard efforts', kind: 'dots', color: 'var(--primary-color)', size: 8, points: efforts.value },
-		{ key: 'path', label: 'Needed from here', kind: 'line', color: 'var(--success-color)', width: 2.5, dash: [6, 6], straight: true, connectGaps: true, points: d.path },
-		...(d.milestones.length
-			? [{ key: 'races', label: 'Races on the way', kind: 'dots' as const, color: 'var(--text-secondary)', size: 9, points: d.milestones }]
-			: []),
-	]
+const read = ref<RoadStep | null>(null)
+const head = computed(() => {
+	const s = read.value, week = s ? format(s.start, 'd MMMM') : ''
+	if (!s || s.kind === 'now') return { value: fmtTime(nowSecs.value!), note: 'Your estimated finish if you raced today' }
+	if (s.kind === 'race') return { value: fmtTime(goal.value!.goalTimeSecs), note: `Goal on race day, ${format(parseISO(goal.value!.date), 'd MMMM')}` }
+	return { value: fmtTime(timeAt(s.y)), note: s.kind === 'past' ? `Estimated finish in the week of ${week}` : `Needed by the week of ${week}${s.taper ? ', while you taper' : ''}` }
 })
-const goalLines = computed<GoalLine[]>(() => goal.value
-	? [{ label: `Goal ${fmtTime(goal.value.goalTimeSecs)}`, value: goal.value.neededVdot, color: 'var(--success-color)' }] : [])
-
-/** The run-up: the last three weeks before race day, the taper the plan builder lays out. */
-const taper = computed<Highlight | null>(() => {
-	if (!goal.value) return null
-	const race = parseISO(goal.value.date).getTime()
-	return { from: race - 21 * 86_400_000, to: race, label: 'Taper' }
-})
+const gap = computed(() => (gapSecs.value === null ? null
+	: gapSecs.value > 0 ? { text: `${fmtTime(gapSecs.value)} to find`, tone: 'warn' as const } : { text: 'Goal pace already in reach', tone: 'good' as const }))
 
 /** Where the last eight weeks of the estimate would land you on race day. */
 const trendNote = computed(() => {
@@ -89,7 +56,7 @@ const trendNote = computed(() => {
 	if (e.length < 3 || !goal.value) return null
 	const first = e[Math.max(0, e.length - 9)], last = e[e.length - 1]
 	const perDay = (last.y - first.y) / Math.max(1, (last.x - first.x) / 86_400_000)
-	if (perDay <= 0) return 'Flat for the last two months: a hard session or more volume will move it.'
+	if (perDay <= 0) return 'Flat for the last two months. A hard session or more kilometres will move it.'
 	// Straight-line projections stop meaning anything past half a year.
 	const landed = Math.min(90, last.y + perDay * Math.min(days.value, 182))
 	return `At your last two months' rate: about ${fmtTime(timeAt(landed))} on race day`
@@ -108,32 +75,31 @@ const trendNote = computed(() => {
 
 	<section v-else-if="goal" class="climb panel" aria-labelledby="climb-title">
 		<div class="climb-head">
-			<div class="climb-id">
+			<div>
 				<h2 id="climb-title">{{ goal.name }}</h2>
 				<p>{{ format(parseISO(goal.date), 'd MMMM yyyy') }}, goal {{ fmtTime(goal.goalTimeSecs) }}</p>
 			</div>
-			<div class="climb-days">
-				<span class="num">{{ days }}</span>
-				<span class="lbl">day{{ days === 1 ? '' : 's' }} to go</span>
-			</div>
+			<p class="climb-days"><strong>{{ days }}</strong> day{{ days === 1 ? '' : 's' }} to go</p>
 		</div>
 
 		<div v-if="upcoming.length > 1" class="climb-goals" role="group" aria-label="Choose a goal">
 			<button v-for="t in upcoming" :key="t.key" type="button" :class="{ on: t.key === goal.key }"
-				:aria-pressed="t.key === goal.key" @click="choose(t.key)">{{ t.name }}</button>
+				:aria-pressed="t.key === goal.key" @click="chooseGoal(t.key)">{{ t.name }}</button>
 		</div>
 
-		<template v-if="nowSecs !== null">
-			<p class="climb-verdict">
-				<span>Estimated today <strong>{{ fmtTime(nowSecs) }}</strong></span>
-				<span v-if="gapSecs !== null && gapSecs > 0" class="gap">{{ fmtTime(gapSecs) }} to find</span>
-				<span v-else class="gap ahead">Goal pace already in reach</span>
+		<template v-if="nowSecs !== null && nowVdot !== null">
+			<ChartHead :value="head.value" :note="head.note" :trend="gap?.text" :tone="gap?.tone" />
+			<PlotBox :key="goal.key" v-slot="s" :height="300">
+				<RoadPlot v-bind="s" :line="estimate" :now="{ x: at(today), y: nowVdot }" :race="{ x: at(goal.date), y: goal.neededVdot }"
+					:fmt="y => fmtTime(timeAt(y))" :goal-label="`Goal ${fmtTime(goal.goalTimeSecs)}`" :efforts="efforts" :races="races" @read="read = $event" />
+			</PlotBox>
+			<p class="key">
+				<span><i class="past" />Your weeks</span><span><i class="ahead" />Still to climb</span>
+				<span v-if="efforts.length"><i class="effort" />Hard effort</span><span v-if="races.length"><i class="race" />Race on the way</span>
 			</p>
-			<TimeSeriesChart :series="series" :goals="goalLines" :highlight="taper" :height="260" :y-format="(v: number) => fmtTime(timeAt(v))"
-				date-format="d MMM yyyy" :ranges="false" />
 			<p v-if="trendNote" class="climb-trend">{{ trendNote }}</p>
 			<HowItWorks title="How the estimate works">
-				<p>Ringed points are hard efforts: your fastest stretch of 3 km or more, hill-adjusted. Between them the line follows your steady runs. When your pace at the same heart rate improves, the estimate rises (by at most 8%) until the next hard effort confirms or resets it.</p>
+				<p>Each solid step is a week. The marked ones are hard efforts: your fastest stretch of 3 km or more, hill-adjusted. Between them the steps follow your steady runs. When your pace at the same heart rate improves, the estimate rises (by at most 8%) until the next hard effort confirms or resets it.</p>
 			</HowItWorks>
 		</template>
 		<p v-else class="climb-empty">Log a hard run or a race result and your path to this goal appears here.</p>
@@ -159,24 +125,25 @@ const trendNote = computed(() => {
 .cc-open { font-size: 0.82rem; font-weight: 600; color: var(--primary-color); white-space: nowrap; }
 @media (max-width: 520px) { .cc-open { display: none; } }
 .climb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.climb-id { min-width: 0; }
-.climb h2 { margin: 0; font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; letter-spacing: -0.01em; }
-.climb-id p { margin: 2px 0 0; font-size: 0.85rem; color: var(--text-muted); }
-.climb-days { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
-.climb-days .num { font-family: var(--font-display); font-size: 3rem; font-weight: 700; color: var(--primary-color); letter-spacing: -0.03em; }
-.climb-days .lbl { font-size: 0.76rem; color: var(--text-muted); margin-top: 4px; }
-.climb-goals { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; scrollbar-width: none; }
-.climb-goals button { flex-shrink: 0; min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border-color); background: none; color: var(--text-secondary); font: inherit; font-size: 0.8rem; cursor: pointer; }
-.climb-goals button.on { background: var(--primary-soft); border-color: var(--primary-color); color: var(--primary-color); font-weight: 600; }
-.climb-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 10px; font-size: 0.95rem; color: var(--text-secondary); }
-.climb-verdict strong { font-family: var(--font-display); font-size: 1.2rem; color: var(--text-color); }
-.gap { padding: 3px 11px; border-radius: 999px; background: var(--warning-soft); color: var(--warning-color); font-size: 0.82rem; font-weight: 600; }
-.gap.ahead { background: var(--success-soft); color: var(--success-color); }
-.climb-trend, .climb-empty, .climb-empty-card p { margin: 10px 0 0; font-size: 0.82rem; color: var(--text-muted); }
+.climb p { margin: 0; }
+.climb h2 { margin: 0; font-size: 1.5rem; font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; line-height: 1.15; }
+.climb-head p { margin-top: 4px; font-size: 0.92rem; color: var(--text-secondary); }
+.climb-days { flex-shrink: 0; }
+.climb-days strong { font-size: 1.5rem; font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; color: var(--text-color); }
+.climb-goals { display: flex; gap: 6px; overflow-x: auto; margin: 14px 0 0; padding-bottom: 2px; scrollbar-width: none; }
+.climb-goals button { flex-shrink: 0; min-height: 36px; padding: 4px 14px; border-radius: 999px; border: 0; background: var(--surface-2); color: var(--text-secondary); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+.climb-goals button.on { background: var(--text-color); color: var(--background-color); }
+.climb .ch { margin-top: 24px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px !important; font-size: 0.84rem; color: var(--text-secondary); }
+.key span { display: inline-flex; align-items: center; gap: 7px; }
+.key i { box-sizing: border-box; width: 12px; height: 16px; border-radius: 4px; }
+.key .past { background: var(--color-running-primary); }
+.key .ahead { border: 2px dashed var(--primary-color); }
+.key .effort { width: 10px; height: 10px; border-radius: 50%; background: var(--primary-color); }
+.key .race { width: 0; height: 0; border-radius: 0; border: 7px solid transparent; border-left: 11px solid var(--text-color); border-right: 0; }
+.climb p.climb-trend, .climb p.climb-empty, .climb-empty-card p { margin-top: 12px; font-size: 0.88rem; color: var(--text-secondary); }
 .climb-link { display: inline-block; margin-top: 10px; font-weight: 600; color: var(--primary-color); }
 @media (max-width: 520px) {
 	.climb { padding: 16px; }
-	.climb h2 { font-size: 1.15rem; }
-	.climb-days .num { font-size: 2.2rem; }
 }
 </style>

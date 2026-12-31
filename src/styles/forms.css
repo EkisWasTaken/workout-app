@@ -1,0 +1,62 @@
+/*
+ * What goes inside a dialog: fields, choices, actions. One place, so every
+ * dialog in the app is filled in the same way.
+ */
+
+.form-container { display: flex; flex-direction: column; gap: 20px; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; }
+.form-group { display: flex; flex-direction: column; gap: 7px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.dlg-body .form-group > label, .form-legend, .dlg-body :is(.bp-lbl, .fp-lbl, .pe-lbl) { padding: 0; font-size: 0.88rem; font-weight: 650; color: var(--text-secondary); }
+.field-hint { font-size: 0.85rem; line-height: 1.45; color: var(--text-secondary); }
+
+.dlg-body :is(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], .n-input__input-el, .n-base-selection-input), select, textarea:not(.n-input__textarea-el)) {
+	box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding: 11px 14px;
+	border: 2px solid transparent; border-radius: 14px; outline: none;
+	background: var(--surface-2); color: var(--text-color); font: 600 1rem var(--font-family); transition: border-color 0.15s, background 0.15s;
+}
+.dlg-body :is(input, select, textarea):not([class*='n-']):hover { background: var(--surface-hover); }
+.dlg-body :is(input, select, textarea):not([class*='n-'], [type='checkbox'], [type='radio'], [type='range']):focus { border-color: var(--primary-color); }
+.dlg-body ::placeholder { color: var(--text-muted); font-weight: 500; opacity: 1; }
+.dlg-body textarea:not(.n-input__textarea-el) { min-height: 92px; font-weight: 500; line-height: 1.5; resize: vertical; }
+/* Safari gives date inputs a width of their own unless told not to. */
+.dlg-body input[type='date'] { -webkit-appearance: none; appearance: none; }
+
+/* A number that matters is typed at the size it will be read. */
+.dlg-body .num { position: relative; display: block; }
+.dlg-body .num input { min-height: 66px !important; padding-right: 52px !important; font-size: 1.9rem !important; font-weight: 800 !important; font-stretch: 110%; letter-spacing: -0.04em; appearance: textfield; -moz-appearance: textfield; }
+.dlg-body .num input::placeholder { font-weight: 700; opacity: 0.55; }
+.dlg-body .num input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.dlg-body .num i { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-style: normal; font-weight: 600; color: var(--text-secondary); pointer-events: none; }
+
+/* Choices you tap. */
+.choices { display: flex; flex-wrap: wrap; gap: 7px; }
+.choices button, .preset-chip { min-height: 42px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--surface-2); color: var(--text-color); font: 650 0.92rem var(--font-family); cursor: pointer; transition: background 0.15s; }
+.choices button:hover, .preset-chip:hover { background: var(--surface-hover); }
+.choices [aria-pressed='true'] { background: var(--text-color); color: var(--background-color); }
+
+/* The way out stays in sight however long the form is. */
+.dlg-body .modal-actions {
+	position: sticky; bottom: calc(var(--y) * -1); z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;
+	margin: 22px calc(var(--x) * -1) calc(var(--y) * -1); padding: 14px var(--x) 18px; background: var(--surface-elevated); border: 0;
+}
+.action-button, .dlg-body .action-button {
+	display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px;
+	border: 0; border-radius: 99px; background: var(--surface-2); color: var(--text-color); font: 650 0.96rem var(--font-family); cursor: pointer; transition: background 0.15s;
+}
+.action-button:hover:not(:disabled), .dlg-body .action-button:hover:not(:disabled) { background: var(--surface-hover); }
+.action-button.primary, .dlg-body .action-button.primary { background: var(--primary-fill); color: var(--on-primary); font-weight: 750; }
+.action-button.primary:hover:not(:disabled), .dlg-body .action-button.primary:hover:not(:disabled) { background: var(--primary-fill-hover); }
+.action-button.delete-button, .dlg-body .action-button.delete-button { margin-right: auto; background: var(--danger-soft); color: var(--danger-color); }
+.action-button:disabled, .dlg-body .action-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.dlg-body .modal-actions .primary { flex: 1 1 auto; max-width: 280px; }
+@media (max-width: 640px) {
+	.dlg-body .modal-actions { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); margin-bottom: calc((var(--y) + env(safe-area-inset-bottom, 0px)) * -1); bottom: calc((var(--y) + env(safe-area-inset-bottom, 0px)) * -1); }
+	.dlg-body .modal-actions .primary { max-width: none; }
+	.dlg-body .modal-actions .action-button { padding: 0 16px; }
+}
+
+/* The library's own dialogs, in the same shape. */
+.n-modal.n-card { border: 0 !important; border-radius: 28px !important; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45) !important; }
+.n-modal.n-card > .n-card-header { padding: 24px 26px 12px !important; }
+.n-modal.n-card > .n-card-header .n-card-header__main, .n-dialog.n-modal .n-dialog__title { font: 800 1.7rem/1.15 var(--font-family) !important; font-stretch: 112% !important; letter-spacing: -0.04em; }
+.n-dialog.n-modal { border-radius: 28px !important; padding: 26px !important; }

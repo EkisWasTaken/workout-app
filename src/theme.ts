@@ -1,12 +1,11 @@
 // src/theme.ts
 //
-// Dark or light, and everything that has to follow.
+// The themes, and everything that has to follow when one is picked.
 //
-// The design lives in `styles/app.css`: `:root` is the dark ground and
-// `html[data-theme='light']` replaces the colour tokens with the paper ones.
-// Everything in the app is written against those tokens, so switching is one
-// attribute — except for two things that custom properties cannot reach, and
-// this module exists for those two:
+// Each theme is a block of colour tokens in `styles/themes.css`, and everything
+// in the app is written against those, so switching is one attribute — except
+// for two things that custom properties cannot reach, and this module exists
+// for those two:
 //
 //   **Naive UI** takes its palette as JS values, not custom properties, and its
 //   components carry a compiled dark or light theme of their own. Without this
@@ -15,11 +14,21 @@
 //
 //   **Charts** read colours through `getComputedStyle` and memoise them, so the
 //   cache has to be dropped when the ground changes.
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { darkTheme, GlobalThemeOverrides } from 'naive-ui'
 import { clearSportColorCache } from './utils/workouts'
+import { motionOK } from './components/charts/motion'
 
-export type ThemeName = 'dark' | 'light'
+export const THEMES = [
+	{ value: 'dusk', label: 'Blue track', base: 'dark' },
+	{ value: 'ember', label: 'Red track', base: 'dark' },
+	{ value: 'daybreak', label: 'Daylight', base: 'light' },
+] as const
+
+export type ThemeName = typeof THEMES[number]['value']
+
+/** Themes that are gone, and the nearest one still here, so a saved choice keeps its light or dark. */
+const RETIRED: Record<string, ThemeName> = { light: 'daybreak', dark: 'dusk', aurora: 'dusk', lagoon: 'dusk', dunes: 'ember' }
 
 const STORAGE_KEY = 'theme'
 
@@ -33,31 +42,30 @@ const STORAGE_KEY = 'theme'
  * Pure, so the decision is testable without a DOM.
  */
 export function resolveInitialTheme(saved: string | null, prefersDark: boolean): ThemeName {
-	if (saved === 'dark' || saved === 'light') return saved
-	return prefersDark ? 'dark' : 'light'
+	return THEMES.find(t => t.value === saved)?.value ?? RETIRED[saved ?? ''] ?? (prefersDark ? 'dusk' : 'daybreak')
 }
 
-export const theme = ref<ThemeName>('dark')
+export const theme = ref<ThemeName>('dusk')
 
-export const isDark = computed(() => theme.value === 'dark')
+const current = computed(() => THEMES.find(t => t.value === theme.value)!)
 
 /** Naive's own light theme is `null`; it is the library's default. */
-export const naiveTheme = computed(() => (theme.value === 'dark' ? darkTheme : null))
+export const naiveTheme = computed(() => (current.value.base === 'dark' ? darkTheme : null))
 
-/** Fallbacks mirror :root in styles/app.css, for the case where CSS hasn't applied. */
+/** Fallbacks mirror Blue track in styles/themes.css, for the case where CSS hasn't applied. */
 const FALLBACK = {
-	primary: '#f3a268',
-	primaryFill: '#be5409',
-	primaryFillHover: '#e0640b',
-	body: '#0d0c0a',
-	card: '#161512',
-	input: '#201e1a',
-	border: '#2c2824',
-	radius: '11px',
-	popover: '#24211e',
-	text: '#f3f2f2',
-	softFill: 'rgba(243, 162, 104, 0.13)',
-	font: "'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+	primary: '#ffc76b',
+	primaryFill: '#ffc76b',
+	primaryFillHover: '#ffd58f',
+	onPrimary: '#2a1800',
+	body: '#0b1737',
+	card: '#13234c',
+	input: 'rgba(255, 255, 255, 0.08)',
+	border: 'rgba(255, 255, 255, 0.13)',
+	radius: '12px',
+	popover: '#1b2e5e',
+	text: '#ffffff',
+	font: "'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
 }
 
 export const primaryColor = ref(FALLBACK.primary)
@@ -70,18 +78,10 @@ export const borderColor = ref(FALLBACK.border)
 export const borderRadius = ref(FALLBACK.radius)
 export const popoverColor = ref(FALLBACK.popover)
 export const textColor = ref(FALLBACK.text)
-export const softFill = ref(FALLBACK.softFill)
+export const onPrimary = ref(FALLBACK.onPrimary)
 export const fontFamily = ref(FALLBACK.font)
 
-/**
- * Primary buttons are *soft*: a tint of the accent with accent-coloured text,
- * rather than a block of it.
- *
- * It matches the flat panels — nothing else on the page is a solid slab of
- * colour — and it sidesteps a contrast trap the old solid style had fallen
- * into, where the button took `--primary-color` (a light shade tuned for text
- * on a surface) and put white on top of it.
- */
+/** Primary buttons are solid: the one thing to press on a screen should look like it. */
 export const themeOverrides = computed<GlobalThemeOverrides>(() => ({
 	common: {
 		primaryColor: primaryColor.value,
@@ -90,7 +90,7 @@ export const themeOverrides = computed<GlobalThemeOverrides>(() => ({
 		primaryColorSuppl: primaryColor.value,
 		bodyColor: bodyColor.value,
 		cardColor: cardColor.value,
-		modalColor: cardColor.value,
+		modalColor: popoverColor.value,
 		popoverColor: popoverColor.value,
 		inputColor: inputColor.value,
 		borderColor: borderColor.value,
@@ -100,24 +100,26 @@ export const themeOverrides = computed<GlobalThemeOverrides>(() => ({
 		fontFamily: fontFamily.value,
 	},
 	Button: {
-		colorPrimary: softFill.value,
-		colorHoverPrimary: softFill.value,
-		colorPressedPrimary: softFill.value,
-		colorFocusPrimary: softFill.value,
-		borderPrimary: `1px solid ${softFill.value}`,
-		borderHoverPrimary: `1px solid ${primaryColor.value}`,
-		borderPressedPrimary: `1px solid ${primaryColor.value}`,
-		borderFocusPrimary: `1px solid ${primaryColor.value}`,
-		textColorPrimary: primaryColor.value,
-		textColorHoverPrimary: primaryColor.value,
-		textColorPressedPrimary: primaryColor.value,
-		textColorFocusPrimary: primaryColor.value,
-		fontWeight: '600',
+		heightSmall: '38px', heightMedium: '44px', borderRadiusTiny: '99px', borderRadiusSmall: '99px', borderRadiusMedium: '99px', fontWeight: '650', fontSizeSmall: '14px', fontSizeMedium: '15px',
+		colorPrimary: primaryFill.value,
+		colorHoverPrimary: primaryFillHover.value,
+		colorPressedPrimary: primaryFill.value,
+		colorFocusPrimary: primaryFill.value,
+		borderPrimary: '1px solid transparent',
+		borderHoverPrimary: '1px solid transparent',
+		borderPressedPrimary: '1px solid transparent',
+		borderFocusPrimary: '1px solid transparent',
+		textColorPrimary: onPrimary.value,
+		textColorHoverPrimary: onPrimary.value,
+		textColorPressedPrimary: onPrimary.value,
+		textColorFocusPrimary: onPrimary.value,
 	},
 	Layout: {
 		color: bodyColor.value,
 		siderColor: cardColor.value,
 	},
+	Input: { border: '2px solid transparent', borderHover: '2px solid transparent', borderRadius: '14px', heightSmall: '40px', heightMedium: '46px', fontSizeSmall: '15px', fontSizeMedium: '16px' },
+	InternalSelection: { border: '2px solid transparent', borderHover: '2px solid transparent', borderRadius: '14px', heightSmall: '40px', heightMedium: '46px', fontSizeSmall: '15px', fontSizeMedium: '16px' },
 	Card: { color: cardColor.value, borderRadius: '18px' },
 	Menu: { color: cardColor.value },
 }))
@@ -143,25 +145,37 @@ function refreshFromCss() {
 	borderRadius.value = cssVar('--radius-sm', FALLBACK.radius)
 	popoverColor.value = cssVar('--surface-elevated', FALLBACK.popover)
 	textColor.value = cssVar('--text-color', FALLBACK.text)
-	softFill.value = cssVar('--primary-soft', FALLBACK.softFill)
+	onPrimary.value = cssVar('--on-primary', FALLBACK.onPrimary)
 	fontFamily.value = cssVar('--font-family', FALLBACK.font)
 
+	// The phone's own bars match the page.
+	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bodyColor.value)
 	clearSportColorCache()
 }
 
-export const setTheme = (next: ThemeName) => {
+function apply(next: ThemeName) {
 	theme.value = next
-	if (typeof document === 'undefined') return
 	document.documentElement.setAttribute('data-theme', next)
+	refreshFromCss()
+}
+
+/** Switch theme now. `from` is the point on screen the new one opens out from. */
+export const setTheme = (next: ThemeName, from?: { clientX: number; clientY: number }) => {
+	if (typeof document === 'undefined') { theme.value = next; return }
 	try {
 		localStorage.setItem(STORAGE_KEY, next)
 	} catch {
 		// Private mode or a full quota: the choice just won't outlive the tab.
 	}
-	refreshFromCss()
+	if (next === theme.value) return
+	const doc = document as Document & { startViewTransition?: (update: () => Promise<void>) => { ready: Promise<void> } }
+	if (!doc.startViewTransition || !motionOK.value) return apply(next)
+	// A key press reports 0,0: fall back to the corner the picker sits in.
+	document.documentElement.style.setProperty('--reveal-x', from?.clientX ? `${from.clientX}px` : '100%')
+	document.documentElement.style.setProperty('--reveal-y', from?.clientY ? `${from.clientY}px` : '0px')
+	// Rejects when a second pick interrupts the first; the theme is still applied.
+	doc.startViewTransition(async () => { apply(next); await nextTick() }).ready.catch(() => {})
 }
-
-export const toggleTheme = () => setTheme(theme.value === 'dark' ? 'light' : 'dark')
 
 /**
  * Called once from the entry point, before the app mounts, so the first paint
@@ -182,7 +196,5 @@ export function hydrateTheme() {
 	// Written directly rather than through `setTheme`, so a first run that is
 	// only following the system preference doesn't record a choice the person
 	// never made — they keep following the OS until they pick one.
-	theme.value = initial
-	document.documentElement.setAttribute('data-theme', initial)
-	refreshFromCss()
+	apply(initial)
 }

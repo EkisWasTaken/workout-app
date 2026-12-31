@@ -13,11 +13,6 @@
 }
 
 /* Auto-fitting grid of MetricCards. */
-.metric-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-	gap: 12px;
-}
 
 /* Flat, like every other panel: it separates from the page by its own fill.
    The border stays in the box model at zero weight so turning one on for a
@@ -37,35 +32,6 @@
    never more than a swipe away. */
 @media (max-width: 560px) {
 	.stat-card { padding: 14px 14px 16px; }
-	.stat-tab .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-	.stat-tab .metric-grid .mc-note, .stat-tab .metric-grid .mc-basis { display: none; }
-	.stat-tab .metric-grid .mc-value { font-size: 1.25rem; }
-}
-
-.stat-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	flex-wrap: wrap;
-	margin-bottom: 10px;
-}
-
-.stat-head h3 {
-	font-size: 0.9rem;
-	font-weight: 600;
-	font-family: var(--font-family);
-	margin: 0;
-}
-
-.stat-head .hint {
-	font-size: 0.74rem;
-	color: var(--text-muted);
-}
-
-.stat-chart {
-	height: 230px;
-	position: relative;
 }
 
 /* The sentence under a chart explaining what to take from it. */
@@ -75,32 +41,6 @@
 	line-height: 1.55;
 	color: var(--text-muted);
 }
-
-.stat-badges {
-	display: flex;
-	gap: 7px;
-	flex-wrap: wrap;
-}
-
-.stat-badge {
-	display: inline-flex;
-	align-items: baseline;
-	gap: 5px;
-	font-size: 0.75rem;
-	padding: 3px 9px;
-	border-radius: 999px;
-	background: var(--surface-2);
-	color: var(--text-secondary);
-}
-
-.stat-badge .b-lbl {
-	color: var(--text-muted);
-	font-size: 0.74rem;
-	text-transform: capitalize;
-}
-
-.stat-badge.good { color: var(--success-color); background: var(--success-soft); }
-.stat-badge.warn { color: var(--warning-color); background: var(--warning-soft); }
 
 .stat-banner {
 	display: flex;
@@ -132,11 +72,3 @@
 .stat-inline-link { color: var(--primary-color); }
 .stat-inline-link:hover { text-decoration: underline; }
 
-.stat-muted { color: var(--text-muted); }
-.stat-good { color: var(--success-color); }
-.stat-off { color: var(--warning-color); }
-
-@media (max-width: 768px) {
-	.stat-chart { height: 200px; }
-	.metric-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-}

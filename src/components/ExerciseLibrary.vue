@@ -36,11 +36,8 @@
       </div>
 
       <p class="ex-summary">
-        {{ exercises.length }} in the library ·
-        <strong>{{ usedCount }}</strong> used in your templates
-        <template v-if="customNames.length">
-          · {{ customNames.length }} of your own
-        </template>
+        {{ exercises.length }} in the library,
+        <strong>{{ usedCount }}</strong> used in your templates<template v-if="customNames.length">, {{ customNames.length }} of your own</template>
       </p>
 
       <div v-if="!groups.length" class="ex-state">
@@ -60,7 +57,7 @@
           </div>
           <p v-if="group.custom" class="ex-custom-note">
             Names in your templates that aren't in the library. A typo here splits one lift
-            into two — rename it in the template to match the library.
+            into two. Rename it in the template to match the library.
           </p>
           <ul>
             <li v-for="item in group.items" :key="item.key">
@@ -225,7 +222,7 @@ function toggle(key: string) {
 <style scoped>
 
 .ex-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-.hint { font-size: 0.82rem; color: var(--text-muted); margin: 0; line-height: 1.5; max-width: 560px; }
+.hint { margin: 0; max-width: 60ch; font-size: 0.95rem; line-height: 1.5; color: var(--text-secondary); }
 .ex-search { width: 240px; }
 @media (max-width: 600px) { .ex-search { width: 100%; } }
 
@@ -237,31 +234,21 @@ function toggle(key: string) {
 
 .ex-filters { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .ex-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.ex-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 11px; border-radius: 999px;
-  border: 1px solid var(--border-color); background: var(--surface-color);
-  color: var(--text-secondary); font: inherit; font-size: 0.8rem;
-  text-transform: capitalize; cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-.ex-chip:hover { color: var(--text-color); }
-.ex-chip.on { background: var(--primary-soft); border-color: var(--primary-color); color: var(--primary-color); font-weight: 600; }
-.ex-chip-count { font-family: var(--font-mono); font-size: 0.7rem; opacity: 0.7; }
-.ex-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; }
+.ex-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--surface-2); color: var(--text-color); font: 650 0.92rem var(--font-family); text-transform: capitalize; cursor: pointer; transition: background 0.15s; }
+.ex-chip:hover { background: var(--surface-hover); }
+.ex-chip.on { background: var(--text-color); color: var(--background-color); }
+.ex-chip-count { font-size: 0.8rem; font-weight: 600; opacity: 0.75; }
+.ex-toggle { display: inline-flex; align-items: center; gap: 9px; font-size: 0.92rem; color: var(--text-secondary); cursor: pointer; }
 
-.ex-summary { font-size: 0.78rem; color: var(--text-muted); margin: 0 0 14px; }
-.ex-summary strong { color: var(--primary-color); }
+.ex-summary { margin: 0 0 16px; font-size: 0.92rem; color: var(--text-secondary); }
+.ex-summary strong { color: var(--text-color); }
 
-.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-items: start; }
-.ex-group {
-  background: var(--surface-color); border: 1px solid var(--border-color);
-  border-radius: var(--radius); padding: 12px 14px;
-}
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; align-items: start; }
+.ex-group { padding: 20px 22px; border: 1px solid var(--card-edge); border-radius: 24px; background: var(--surface-color); }
 .ex-group.custom { border-style: dashed; }
 .ex-group-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
-.ex-group-head h2 { font-size: 0.9rem; font-weight: 600; font-family: var(--font-family); margin: 0; text-transform: capitalize; }
-.ex-count { font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); }
+.ex-group-head h2 { margin: 0; font-size: 1.25rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.03em; text-transform: capitalize; }
+.ex-count { font-size: 0.95rem; font-weight: 650; color: var(--text-secondary); }
 .ex-custom-note { font-size: 0.74rem; color: var(--text-muted); line-height: 1.45; margin: 0 0 6px; }
 
 .ex-group ul { list-style: none; margin: 0; padding: 0; }
@@ -270,8 +257,8 @@ function toggle(key: string) {
 
 .ex-row {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  width: 100%; padding: 6px 0; border: none; background: none;
-  font: inherit; font-size: 0.84rem; color: var(--text-secondary);
+  width: 100%; min-height: 40px; padding: 6px 0; border: none; background: none;
+  font: inherit; font-size: 0.95rem; color: var(--text-secondary);
   text-align: left; cursor: pointer;
 }
 .ex-row:hover, .ex-row.open { color: var(--text-color); }
@@ -289,7 +276,7 @@ function toggle(key: string) {
   display: flex; justify-content: space-between; gap: 8px; width: 100%;
   padding: 5px 8px; border: none; border-radius: var(--radius-sm);
   background: var(--surface-2); color: var(--text-color);
-  font: inherit; font-size: 0.78rem; text-align: left; cursor: pointer;
+  font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer;
 }
 .ex-use:hover { background: var(--surface-hover); }
 .ex-use-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

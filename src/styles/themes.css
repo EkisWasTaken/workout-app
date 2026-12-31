@@ -1,0 +1,92 @@
+/* src/styles/themes.css — the brand's three grounds.
+ *
+ * Blue track, Red track and Daylight. Each is one block of colour tokens; all
+ * the shapes and type are shared (app.css). The selectors have no `html` in
+ * front, so any element with a data-theme shows that theme: the picker's
+ * previews are just that.
+ *
+ * Naive UI reads these as values (theme.ts), so they must stay plain hex or
+ * rgba, and --card-background-color, --surface-elevated and --background-color
+ * must be opaque.
+ *
+ *   --track       the lanes behind the page
+ *   --graph-soft  the easy parts of a session are the sport's colour mixed into this
+ */
+
+:root, [data-theme='dusk'], [data-theme='ember'] {
+  --surface-2: rgba(255, 255, 255, 0.08);
+  --surface-hover: rgba(255, 255, 255, 0.14);
+  --border-color: rgba(255, 255, 255, 0.13);
+  --border-strong: rgba(255, 255, 255, 0.32);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --card-edge: rgba(255, 255, 255, 0.09);
+  --text-color: #ffffff;
+  --success-color: #8df0b8; --success-soft: rgba(141, 240, 184, 0.16);
+  --warning-color: #ffb86b; --warning-soft: rgba(255, 184, 107, 0.16);
+  --danger-color: #ffaaa5; --danger-soft: rgba(255, 170, 165, 0.17);
+  --pr-gold: #ffd35c;
+  --meal-1: #ffe3b8; --meal-2: #ffc76b; --meal-3: #ea8f45; --meal-4: #b0481a; --meal-3-ink: #14100a;
+  --color-running-primary: #4fb0f2; --color-running-primary-rgb: 79, 176, 242; --color-running-soft: rgba(79, 176, 242, 0.2);
+  --color-gym-primary: #ec70a8; --color-gym-primary-rgb: 236, 112, 168; --color-gym-soft: rgba(236, 112, 168, 0.2);
+  --color-bike-primary: #d9a032; --color-bike-primary-rgb: 217, 160, 50; --color-bike-soft: rgba(217, 160, 50, 0.2);
+  --color-rest-primary: #8494b0; --color-rest-primary-rgb: 132, 148, 176; --color-rest-soft: rgba(132, 148, 176, 0.18);
+  --color-other-primary: #a5b3cb; --color-other-primary-rgb: 165, 179, 203; --color-other-soft: rgba(165, 179, 203, 0.16);
+  --color-heartrate: #fb7185; --color-cadence: #c4b5fd; --color-elevation: #9db2d2;
+  --shadow-pop: 0 18px 50px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+:root, [data-theme='dusk'] {
+  --background-color: #0b1737;
+  --surface-color: #13234c; --card-background-color: #13234c; --surface-elevated: #1b2e5e;
+  --text-secondary: #d3def2; --text-muted: #aebfdd;
+  --primary-color: #ffc76b; --primary-fill: #ffc76b; --primary-fill-hover: #ffd58f; --primary-strong: #ffd58f; --on-primary: #2a1800;
+  --primary-soft: rgba(255, 199, 107, 0.16); --glow-color: rgba(255, 199, 107, 0.3);
+  --track: #3d63ff; --graph-soft: #35508c;
+}
+
+[data-theme='ember'] {
+  --background-color: #1f080d;
+  --surface-color: #35131a; --card-background-color: #35131a; --surface-elevated: #451b23;
+  --text-secondary: #ffdccb; --text-muted: #dcb5a8;
+  --primary-color: #ffcf70; --primary-fill: #ffcf70; --primary-fill-hover: #ffdc95; --primary-strong: #ffdc95; --on-primary: #331500;
+  --primary-soft: rgba(255, 207, 112, 0.16); --glow-color: rgba(255, 207, 112, 0.3);
+  --track: #d2432c; --graph-soft: #6b3038;
+}
+
+[data-theme='daybreak'] {
+  --background-color: #e6eff8;
+  --surface-color: #ffffff; --card-background-color: #ffffff; --surface-elevated: #ffffff;
+  --surface-2: rgba(20, 50, 95, 0.07);
+  --surface-hover: rgba(20, 50, 95, 0.12);
+  --border-color: rgba(20, 50, 95, 0.14);
+  --border-strong: rgba(20, 50, 95, 0.36);
+  --border-subtle: rgba(20, 50, 95, 0.08);
+  --card-edge: rgba(20, 50, 95, 0.08);
+  --text-color: #11233f; --text-secondary: #2f4562; --text-muted: #4b5f7b;
+  --primary-color: #a8410f; --primary-fill: #b34a14; --primary-fill-hover: #c9571c; --primary-strong: #c9571c; --on-primary: #ffffff;
+  --primary-soft: rgba(179, 74, 20, 0.12); --glow-color: rgba(179, 74, 20, 0.22);
+  --success-color: #0b6b34; --success-soft: rgba(11, 107, 52, 0.12);
+  --warning-color: #7d4c00; --warning-soft: rgba(125, 76, 0, 0.12);
+  --danger-color: #a81b1b; --danger-soft: rgba(168, 27, 27, 0.11);
+  --pr-gold: #7f5a06;
+  --meal-1: #f3bd8c; --meal-2: #d9792f; --meal-3: #a8410f; --meal-4: #5f2005; --meal-3-ink: #ffffff;
+  --color-running-primary: #1f74b8; --color-running-primary-rgb: 31, 116, 184; --color-running-soft: rgba(31, 116, 184, 0.14);
+  --color-gym-primary: #c23a78; --color-gym-primary-rgb: 194, 58, 120; --color-gym-soft: rgba(194, 58, 120, 0.13);
+  --color-bike-primary: #a16a00; --color-bike-primary-rgb: 161, 106, 0; --color-bike-soft: rgba(161, 106, 0, 0.14);
+  --color-rest-primary: #6d7f96; --color-rest-primary-rgb: 109, 127, 150; --color-rest-soft: rgba(109, 127, 150, 0.16);
+  --color-other-primary: #5d6e86; --color-other-primary-rgb: 93, 110, 134; --color-other-soft: rgba(93, 110, 134, 0.14);
+  --color-heartrate: #be123c; --color-cadence: #6d28d9; --color-elevation: #4a6584;
+  --shadow-pop: 0 18px 50px rgba(30, 60, 100, 0.25);
+  --track: #7fa0ff; --graph-soft: #b9cde3;
+  color-scheme: light;
+}
+
+/* ── Changing theme ─────────────────────────────────────────────────────────
+ * The new one opens out from the button that was pressed (setTheme in theme.ts). */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: theme-reveal 0.65s cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--reveal-x, 100%) var(--reveal-y, 0)); }
+  to { clip-path: circle(150vmax at var(--reveal-x, 100%) var(--reveal-y, 0)); }
+}

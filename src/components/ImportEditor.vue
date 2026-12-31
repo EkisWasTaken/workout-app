@@ -12,7 +12,7 @@
 					@drop.prevent="onDrop">
 					<input ref="fileInput" type="file" accept=".csv,.txt,text/csv" style="display: none" @change="onFileChange" />
 					<n-icon :component="CloudUploadOutline" class="dz-icon" />
-					<div v-if="!fileName" class="dz-text"><strong>Drop a CSV file</strong> or click to browse</div>
+					<div v-if="!fileName" class="dz-text"><strong>Drop a CSV file</strong> or choose one</div>
 					<div v-else class="file-chip" @click.stop>
 						<n-icon :component="DocumentTextOutline" /> {{ fileName }}
 						<button class="chip-x" @click="clearFile" aria-label="Remove file">✕</button>
@@ -27,19 +27,19 @@
 			<div class="import-toolbar">
 				<div class="delim">
 					<span class="lbl">Delimiter</span>
-					<n-radio-group v-model:value="selectedDelimiter" size="small">
+					<n-radio-group v-model:value="selectedDelimiter">
 						<n-radio-button value=",">,</n-radio-button>
 						<n-radio-button value=";">;</n-radio-button>
 						<n-radio-button value="\t">Tab</n-radio-button>
 						<n-radio-button value="|">|</n-radio-button>
 					</n-radio-group>
 				</div>
-				<n-space size="small">
-					<n-button v-if="importType === 'workout'" size="small" @click="downloadTemplate">
+				<n-space>
+					<n-button v-if="importType === 'workout'" @click="downloadTemplate">
 						<template #icon><n-icon :component="DownloadOutline" /></template>
 						Template
 					</n-button>
-					<n-button size="small" @click="addEmptyRow">
+					<n-button @click="addEmptyRow">
 						<template #icon><n-icon :component="AddOutline" /></template>
 						Add row
 					</n-button>
@@ -51,20 +51,20 @@
 			</n-alert>
 
 			<n-data-table :columns="columns" :data="editableData" :pagination="false"
-				:max-height="360" :scroll-x="1900" size="small"
+				:max-height="360" :scroll-x="1900"
 				:row-key="(r: DataRow) => r.id" />
 
 			<div v-if="importType === 'workout'" class="import-options">
 				<div class="opt-row">
 					<span class="opt-lbl">On import</span>
-					<n-radio-group v-model:value="importMode" size="small">
+					<n-radio-group v-model:value="importMode">
 						<n-radio-button value="add">Add as new</n-radio-button>
 						<n-radio-button value="update">Update matching by date + name</n-radio-button>
 					</n-radio-group>
 				</div>
 				<p v-if="importMode === 'update'" class="opt-note">
-					Rows that match an existing workout (same date &amp; name) update its plan — duration,
-					notes, pace, etc. Completed sessions keep their results; unmatched rows are added.
+					Rows that match an existing workout (same date &amp; name) get the new plan: duration,
+					notes, pace and so on. Completed sessions keep their results; unmatched rows are added.
 				</p>
 				<n-checkbox v-model:checked="alsoMakeTemplates">
 					Also save unique sessions as reusable templates
@@ -74,7 +74,7 @@
 
 			<div class="import-footer">
 				<span class="row-count" :class="{ err: hasErrors }">
-					{{ editableData.length }} row{{ editableData.length === 1 ? '' : 's' }}<template v-if="hasErrors"> · fix highlighted cells to import</template>
+					{{ editableData.length }} row{{ editableData.length === 1 ? '' : 's' }}<template v-if="hasErrors">. Fix the highlighted cells first</template>
 				</span>
 				<n-space>
 					<n-button @click="cancelImport">Cancel</n-button>
@@ -911,32 +911,32 @@ const confirmImport = () => {
 .import-sources { display: flex; flex-direction: column; gap: 10px; }
 .dropzone {
 	display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-	padding: 22px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius);
+	padding: 28px 22px; border: 2px dashed var(--border-strong); border-radius: 22px;
 	background: var(--surface-2); cursor: pointer; transition: border-color 0.15s, background 0.15s;
 	color: var(--text-secondary);
 }
 .dropzone:hover, .dropzone.dragging { border-color: var(--primary-color); background: var(--primary-soft); }
-.dz-icon { font-size: 1.6rem; color: var(--text-muted); }
+.dz-icon { font-size: 2.2rem; color: var(--primary-color); }
 .dz-text strong { color: var(--text-color); }
-.file-chip { display: inline-flex; align-items: center; gap: 8px; color: var(--text-color); font-size: 0.9rem; }
-.chip-x { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; }
+.file-chip { display: inline-flex; align-items: center; gap: 8px; color: var(--text-color); font-size: 0.96rem; }
+.chip-x { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.96rem; }
 .chip-x:hover { color: var(--danger-color); }
-.paste-divider { display: flex; align-items: center; color: var(--text-muted); font-size: 0.78rem; }
+.paste-divider { display: flex; align-items: center; color: var(--text-muted); font-size: 0.88rem; }
 .paste-divider span { white-space: nowrap; }
 
 .import-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .delim { display: flex; align-items: center; gap: 10px; }
-.delim .lbl { color: var(--text-secondary); font-size: 0.82rem; }
+.delim .lbl { color: var(--text-secondary); font-size: 0.92rem; }
 
 .fmt-label { color: var(--text-secondary); font-weight: 500; margin-right: 6px; }
-.fmt-code { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-secondary); }
+.fmt-code { font-family: var(--font-mono); font-size: 0.88rem; color: var(--text-secondary); }
 
 .import-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.row-count { font-size: 0.82rem; color: var(--text-secondary); }
+.row-count { font-size: 0.92rem; color: var(--text-secondary); }
 .row-count.err { color: var(--warning-color); }
-.tpl-hint { color: var(--text-muted); font-size: 0.78rem; margin-left: 4px; }
+.tpl-hint { color: var(--text-muted); font-size: 0.88rem; margin-left: 4px; }
 .import-options { display: flex; flex-direction: column; gap: 8px; }
 .opt-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.opt-lbl { color: var(--text-secondary); font-size: 0.82rem; }
-.opt-note { margin: 0; font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; }
+.opt-lbl { color: var(--text-secondary); font-size: 0.92rem; }
+.opt-note { margin: 0; font-size: 0.88rem; color: var(--text-muted); line-height: 1.5; }
 </style>

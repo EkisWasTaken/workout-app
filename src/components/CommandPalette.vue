@@ -44,11 +44,11 @@ import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import {
 	SearchOutline, AddCircleOutline, TrendingUpOutline, WatchOutline, RestaurantOutline,
-	MoonOutline, SunnyOutline, BarbellOutline, WalkOutline, BicycleOutline, BodyOutline,
+	ColorPaletteOutline, BarbellOutline, WalkOutline, BicycleOutline, BodyOutline,
 	ListOutline, FastFoodOutline, ReturnDownForwardOutline, PulseOutline,
 } from '@vicons/ionicons5'
 import { NAV_GROUPS, PROFILE_ITEM } from '@/nav'
-import { isDark, toggleTheme } from '@/theme'
+import { setTheme, THEMES } from '@/theme'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -78,18 +78,18 @@ const commands = computed<Command[]>(() => [
 	{ id: 'log-food', group: 'Actions', label: 'Log food', icon: icon(RestaurantOutline), hint: 'Food', keywords: 'meal eat calories diary', to: { name: 'Food' } },
 	{ id: 'build', group: 'Actions', label: 'Build a training plan', icon: icon(TrendingUpOutline), hint: 'Schedule', keywords: 'race block phases', to: { name: 'Schedule', query: { open: 'plan' } } },
 	{ id: 'import', group: 'Actions', label: 'Import watch files', icon: icon(WatchOutline), hint: '.fit .gpx .tcx', keywords: 'garmin upload activity', to: { name: 'Schedule', query: { open: 'import' } } },
-	{ id: 'theme', group: 'Actions', label: isDark.value ? 'Switch to light theme' : 'Switch to dark theme', icon: icon(isDark.value ? SunnyOutline : MoonOutline), keywords: 'appearance mode', action: toggleTheme },
 	...[...NAV_GROUPS.flatMap(g => g.items), PROFILE_ITEM].map(i => ({
 		id: `page-${i.key}`, group: 'Pages', label: i.label, icon: i.icon, to: i.to,
 	})),
-	{ id: 'fitness', group: 'Sections', label: 'Fitness & form', icon: icon(PulseOutline), hint: 'Home', keywords: 'training load fatigue ctl atl tsb', to: { name: 'Home', query: { tab: 'fitness' } } },
-	{ id: 'running', group: 'Sections', label: 'Running progress', icon: icon(WalkOutline), hint: 'Home', keywords: 'pace vdot', to: { name: 'Home', query: { tab: 'running' } } },
-	{ id: 'gym', group: 'Sections', label: 'Gym progress', icon: icon(BarbellOutline), hint: 'Home', keywords: 'lifts strength', to: { name: 'Home', query: { tab: 'gym' } } },
-	{ id: 'bike', group: 'Sections', label: 'Bike progress', icon: icon(BicycleOutline), hint: 'Home', keywords: 'cycling ride', to: { name: 'Home', query: { tab: 'bike' } } },
-	{ id: 'body', group: 'Sections', label: 'Body & weight', icon: icon(BodyOutline), hint: 'Home', keywords: 'weight scale', to: { name: 'Home', query: { tab: 'body' } } },
+	{ id: 'fitness', group: 'Sections', label: 'Fitness & form', icon: icon(PulseOutline), hint: 'Progress', keywords: 'training load fatigue ctl atl tsb', to: { name: 'Home', query: { tab: 'fitness' } } },
+	{ id: 'running', group: 'Sections', label: 'Running progress', icon: icon(WalkOutline), hint: 'Progress', keywords: 'pace vdot', to: { name: 'Home', query: { tab: 'running' } } },
+	{ id: 'gym', group: 'Sections', label: 'Gym progress', icon: icon(BarbellOutline), hint: 'Progress', keywords: 'lifts strength', to: { name: 'Home', query: { tab: 'gym' } } },
+	{ id: 'bike', group: 'Sections', label: 'Bike progress', icon: icon(BicycleOutline), hint: 'Progress', keywords: 'cycling ride', to: { name: 'Home', query: { tab: 'bike' } } },
+	{ id: 'body', group: 'Sections', label: 'Body & weight', icon: icon(BodyOutline), hint: 'Progress', keywords: 'weight scale', to: { name: 'Home', query: { tab: 'body' } } },
 	{ id: 'foods', group: 'Sections', label: 'Food library', icon: icon(FastFoodOutline), hint: 'Food', to: { name: 'Food', query: { tab: 'foods' } } },
 	{ id: 'meals', group: 'Sections', label: 'Saved meals', icon: icon(ReturnDownForwardOutline), hint: 'Food', to: { name: 'Food', query: { tab: 'meals' } } },
 	{ id: 'exercises', group: 'Sections', label: 'Exercise library', icon: icon(ListOutline), hint: 'Templates', to: { name: 'Templates', query: { tab: 'exercises' } } },
+	...THEMES.map(t => ({ id: `theme-${t.value}`, group: 'Themes', label: t.label, icon: icon(ColorPaletteOutline), keywords: `theme appearance mode ${t.base}`, action: () => setTheme(t.value) })),
 ])
 
 const results = computed(() => {

@@ -1,48 +1,61 @@
 <script setup lang="ts">
-/** Best times per distance as bars, with a mark for what the goal needs there. */
-import { ref } from 'vue'
+/**
+ * Your best times as lanes. Each lane is the whole distance, and the lit part is
+ * how far you had come when the goal's clock stopped, so the gap to the line is
+ * the ground still to win.
+ */
+import { computed, ref } from 'vue'
 import { fmtTime } from '@/utils/vdot'
 import { useInView } from '@/components/charts/motion'
 
-defineProps<{
-	rows: { name: string; secs: number; goalSecs: number; gapSecs: number; fillPct: number }[]
+const props = defineProps<{
+	rows: { name: string; secs: number; goalSecs: number; gapSecs: number }[]
 	goalName: string
 	color: string
 }>()
-
-/** The bars grow once the ladder is on screen, not while it's still below the fold. */
 const el = ref<HTMLElement>()
 const playing = useInView(el)
+
+const KM: Record<string, number> = { '1 km': 1, '5 km': 5, '10 km': 10, 'Half marathon': 21.1, Marathon: 42.2 }
+const lanes = computed(() => props.rows.map(r => {
+	const km = KM[r.name] ?? 1, share = Math.min(1, r.goalSecs / r.secs), short = Math.round((1 - share) * km * 1000)
+	// The short distance in tenths, the long ones by the kilometre: enough blocks to see the gap.
+	const n = km <= 1 ? 10 : Math.round(km)
+	return {
+		...r, there: r.gapSecs <= 0,
+		blocks: Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, share * n - i))),
+		gap: r.gapSecs <= 0 ? `${fmtTime(-r.gapSecs)} faster than the goal needs` : `${fmtTime(r.gapSecs)} to find, ${short.toLocaleString()} m short of the line`,
+	}
+}))
 </script>
 
 <template>
-	<ul ref="el" class="ladder" :class="{ playing }">
-		<li v-for="r in rows" :key="r.name" class="rung">
-			<span class="r-name">{{ r.name }}</span>
-			<span class="r-track" role="img" :aria-label="`${r.name}: best ${fmtTime(r.secs)}, ${goalName} pace needs ${fmtTime(r.goalSecs)}`">
-				<span class="r-fill" :style="{ width: r.fillPct + '%', background: color }" />
-				<span class="r-goal" :title="`${goalName} needs ${fmtTime(r.goalSecs)}`" />
+	<ul ref="el" class="lanes" :class="{ playing }" :style="{ '--c': color }">
+		<li v-for="(r, k) in lanes" :key="r.name" :style="{ '--k': k }">
+			<span class="name">{{ r.name }}</span>
+			<span class="time">{{ fmtTime(r.secs) }}</span>
+			<span class="lane" role="img" :aria-label="`${r.name}: best ${fmtTime(r.secs)}, ${goalName} needs ${fmtTime(r.goalSecs)}`">
+				<i v-for="(b, i) in r.blocks" :key="i" :style="{ '--i': i / r.blocks.length }"><b :style="{ width: `${b * 100}%` }" /></i>
+				<span class="line" />
 			</span>
-			<span class="r-time">{{ fmtTime(r.secs) }}</span>
-			<span class="r-gap" :class="{ ok: r.gapSecs <= 0 }">
-				{{ r.gapSecs <= 0 ? 'goal pace reached' : `${fmtTime(r.gapSecs)} to ${fmtTime(r.goalSecs)}` }}
-			</span>
+			<span class="gap" :class="{ there: r.there }">{{ r.gap }}</span>
+			<span class="need">Needs {{ fmtTime(r.goalSecs) }}</span>
 		</li>
 	</ul>
 </template>
 
 <style scoped>
-.ladder { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.rung { display: grid; grid-template-columns: 96px minmax(0, 1fr) 74px; grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 3px; }
-.r-name { font-size: 0.86rem; font-weight: 600; color: var(--text-secondary); }
-.r-track { position: relative; height: 14px; border-radius: 999px; background: var(--surface-2); }
-.r-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; animation: r-grow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes r-grow { from { width: 0; } }
-.ladder:not(.playing) .r-fill { animation-play-state: paused; }
-.r-goal { position: absolute; left: 85%; top: -4px; bottom: -4px; width: 3px; border-radius: 2px; background: var(--success-color); }
-.r-time { font-family: var(--font-display); font-weight: 600; font-size: 1rem; text-align: right; color: var(--text-color); }
-.r-gap { grid-column: 2 / 4; font-size: 0.74rem; color: var(--text-muted); }
-.r-gap.ok { color: var(--success-color); font-weight: 600; }
-@media (max-width: 520px) { .rung { grid-template-columns: 70px minmax(0, 1fr) 62px; column-gap: 8px; } }
-@media (prefers-reduced-motion: reduce) { .r-fill { animation: none; } }
+.lanes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 26px; }
+.lanes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 16px; }
+.name { font-size: 1.05rem; font-weight: 700; }
+.time { font-size: 1.7rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.lane { grid-column: 1 / -1; position: relative; display: flex; gap: 3px; height: 26px; margin: 6px 14px 4px 0; }
+.lane i { flex: 1; min-width: 0; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--c) 18%, var(--graph-soft)); opacity: 0.95; }
+.lane b { display: block; height: 100%; background: var(--c); transform-origin: left; animation: run 0.25s calc(var(--k) * 0.12s + var(--i) * 0.9s) linear backwards; }
+.lanes:not(.playing) b { animation-play-state: paused; }
+@keyframes run { from { transform: scaleX(0); } }
+/* The finish line. */
+.line { position: absolute; right: -14px; top: -5px; bottom: -5px; width: 8px; border-radius: 2px; background: repeating-conic-gradient(var(--text-color) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+.gap, .need { font-size: 0.86rem; color: var(--text-secondary); }
+.gap.there { color: var(--success-color); font-weight: 650; }
 </style>

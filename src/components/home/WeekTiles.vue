@@ -33,17 +33,16 @@ const playing = useInView(el)
 </template>
 
 <style scoped>
-.wt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.wt-tile { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--c) 11%, var(--surface-color)); border: 1px solid transparent; color: inherit; min-width: 0; transition: border-color 0.15s; }
-.wt-tile:hover { border-color: var(--c); }
-.wt-label { font-size: 0.8rem; color: var(--text-secondary); font-weight: 600; }
-.wt-value { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; line-height: 1.15; color: var(--text-color); }
-.wt-track { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--c) 22%, transparent); overflow: hidden; }
-.wt-fill { display: block; height: 100%; border-radius: inherit; background: var(--c); animation: wt-grow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.wt { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.wt-tile { display: flex; flex-direction: column; min-width: 0; padding: 20px 22px; border-radius: var(--radius); background: var(--surface-color); color: inherit; text-decoration: none; transition: background 0.15s; }
+.wt-tile:hover { background: var(--surface-elevated); }
+.wt-label { font-weight: 650; color: var(--text-secondary); }
+.wt-value { margin: 2px 0 14px; font-size: 2.3rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.05em; line-height: 1.1; white-space: nowrap; }
+.wt-track { height: 26px; border-radius: 8px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent); overflow: hidden; }
+.wt-fill { display: block; height: 100%; border-radius: 8px; background: var(--c); animation: wt-grow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes wt-grow { from { width: 0; } }
 .wt:not(.playing) .wt-fill { animation-play-state: paused; }
-.wt-note { font-size: 0.76rem; color: var(--text-muted); line-height: 1.35; }
-@media (max-width: 900px) { .wt { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
-@media (max-width: 520px) { .wt-tile { padding: 12px; } .wt-value { font-size: 1.3rem; } }
+.wt-note { margin-top: 9px; font-size: 0.9rem; line-height: 1.35; color: var(--text-secondary); }
+@media (max-width: 520px) { .wt { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wt-tile { padding: 16px; } .wt-value { font-size: 1.7rem; } }
 @media (prefers-reduced-motion: reduce) { .wt-fill { animation: none; } }
 </style>

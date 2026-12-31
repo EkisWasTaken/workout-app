@@ -25,7 +25,7 @@ export function gymNotes(
  * did not: its `<select>` matches options exactly, so a template-scheduled gym
  * session opened as a run.
  */
-const KIND_TO_TYPE: Record<TemplateKind, string> = {
+export const KIND_TO_TYPE: Record<TemplateKind, string> = {
 	gym: 'Gym', run: 'Running', bike: 'Bike', other: 'Other',
 }
 

@@ -68,7 +68,7 @@ const verdictClass = computed(() => {
 	<section v-if="plan" class="panel race-plan">
 		<div class="panel-head">
 			<h2><n-icon :component="SpeedometerOutline" /> Race plan</h2>
-			<span class="rp-sub">{{ race.name }} · {{ fmtKm(distanceM) }}</span>
+			<span class="rp-sub">{{ race.name }}, {{ fmtKm(distanceM) }}</span>
 		</div>
 
 		<!-- Is this the right number to chase? -->

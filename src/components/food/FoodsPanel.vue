@@ -30,6 +30,10 @@
 					</n-input-number>
 				</span>
 			</label>
+			<label class="ff-field ff-cat">
+				<span>Category</span>
+				<n-select v-model:value="form.category" :options="categoryOptions" />
+			</label>
 			<p v-if="duplicate" class="ff-dup">
 				You already have “{{ duplicate.name }}”.
 				<button type="button" class="link" @click="edit(duplicate)">Edit that one</button>
@@ -45,6 +49,11 @@
 
 		<n-input v-if="foods.length > 6" v-model:value="query" placeholder="Search foods" clearable class="search" />
 
+		<div v-if="cats.length > 1" class="cats" role="group" aria-label="Categories">
+			<button type="button" class="fp-chip" :aria-pressed="cat === null" @click="cat = null">All</button>
+			<button v-for="c in cats" :key="c.key" type="button" class="fp-chip" :aria-pressed="cat === c.key" @click="cat = c.key">{{ c.label }}</button>
+		</div>
+
 		<ul v-if="shown.length" class="rows">
 			<li v-for="f in shown" :key="f.id" class="row" :class="{ editing: f.id === editingId }">
 				<span class="r-name">{{ f.name }}</span>
@@ -59,24 +68,26 @@
 		<p v-else-if="!foods.length" class="empty">
 			Add the foods you eat often. Then log them by weight in the diary, or combine them into meals.
 		</p>
-		<p v-else class="empty">No food matches “{{ query }}”.</p>
+		<p v-else class="empty">No food matches that.</p>
 	</section>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { searchFoods } from '@/utils/openFoodFacts'
-import { NButton, NIcon, NInput, NInputNumber, useDialog, useMessage } from 'naive-ui'
+import { NButton, NIcon, NInput, NInputNumber, NSelect, useDialog, useMessage } from 'naive-ui'
 import { CreateOutline, TrashOutline } from '@vicons/ionicons5'
 import { db } from '@/db'
 import { byName, foods, savedMeals } from '@/food'
-import type { FoodItem } from '@/types'
+import { categoryOf, FOOD_CATEGORIES } from '@/utils/foodPicker'
+import { isOwner } from '@/owner'
+import type { FoodCategory, FoodItem } from '@/types'
 
 const message = useMessage()
 const dialog = useDialog()
 const blank = () => ({
 	name: '', kcal: null as number | null, protein: null as number | null, carbs: null as number | null, fat: null as number | null,
-	servingName: '', servingG: null as number | null,
+	servingName: '', servingG: null as number | null, category: 'auto' as FoodCategory | 'auto',
 })
 const form = reactive(blank())
 const editingId = ref<number | null>(null)
@@ -89,6 +100,17 @@ const duplicate = computed(() => {
 	return n ? foods.value.find(f => f.id !== editingId.value && norm(f.name) === n) ?? null : null
 })
 const canSave = computed(() => form.name.trim().length > 0 && form.kcal != null && !duplicate.value)
+
+/** Left alone, the category follows the name; the option says which one that is. */
+const guess = computed(() => categoryOf({ name: form.name, kcal_per_100g: form.kcal ?? 0, protein_per_100g: form.protein, fat_per_100g: form.fat }))
+const categoryOptions = computed(() => [
+	{ label: form.name.trim() ? `${FOOD_CATEGORIES.find(c => c.key === guess.value)!.label} (automatic)` : 'Automatic', value: 'auto' },
+	...FOOD_CATEGORIES.map(c => ({ label: c.label, value: c.key })),
+])
+const picked = ref<FoodCategory | null>(null)
+const cats = computed(() => FOOD_CATEGORIES.filter(c => foods.value.some(f => categoryOf(f) === c.key)))
+/** The filter, dropped when its last food goes. */
+const cat = computed({ get: () => (cats.value.some(c => c.key === picked.value) ? picked.value : null), set: v => { picked.value = v } })
 
 // ─── packet lookup ───
 const lookupText = ref('')
@@ -126,7 +148,7 @@ function useResult(r: (typeof results.value)[number]) {
 
 const shown = computed(() => {
 	const q = query.value.trim().toLowerCase()
-	return q ? foods.value.filter(f => f.name.toLowerCase().includes(q)) : foods.value
+	return foods.value.filter(f => (!q || f.name.toLowerCase().includes(q)) && (!cat.value || categoryOf(f) === cat.value))
 })
 
 const macroLine = (f: FoodItem) => [
@@ -140,22 +162,26 @@ function edit(f: FoodItem) {
 	editingId.value = f.id
 	Object.assign(form, {
 		name: f.name, kcal: f.kcal_per_100g, protein: f.protein_per_100g, carbs: f.carbs_per_100g, fat: f.fat_per_100g,
-		servingName: f.serving_name ?? '', servingG: f.serving_g ?? null,
+		servingName: f.serving_name ?? '', servingG: f.serving_g ?? null, category: f.category ?? 'auto',
 	})
 }
 
 async function save() {
 	if (!canSave.value) return
 	saving.value = true
+	const category = form.category === 'auto' ? null : form.category
+	const had = foods.value.find(f => f.id === editingId.value)?.category ?? null
 	try {
 		const row = await db.saveFood({
 			name: form.name.trim().slice(0, 120), kcal_per_100g: form.kcal!,
 			protein_per_100g: form.protein, carbs_per_100g: form.carbs, fat_per_100g: form.fat,
 			serving_g: form.servingG || null,
 			serving_name: form.servingG ? form.servingName.trim().slice(0, 40) || null : null,
+			...(category !== had ? { category } : {}),
 		}, editingId.value ?? undefined)
 		foods.value = [...foods.value.filter(f => f.id !== row.id), row].sort(byName)
-		message.success(editingId.value ? 'Food saved' : 'Food added')
+		if (category && row.category !== category) message.warning(isOwner.value ? 'Food saved, but not its category: run supabase_meals.sql again in Supabase first.' : "Food saved, but its category couldn't be stored yet.")
+		else message.success(editingId.value ? 'Food saved' : 'Food added')
 		reset()
 	} catch (err) {
 		console.error(err)
@@ -199,7 +225,9 @@ function remove(f: FoodItem) {
 	border-bottom: 1px solid var(--border-color);
 }
 .ff-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-muted); }
-.ff-serving { grid-column: 1 / span 3; }
+.ff-serving { grid-column: 1 / span 2; }
+.ff-cat { grid-column: 3 / -1; }
+.cats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .ff-serving-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 8px; }
 .ff-dup { grid-column: 1 / -1; margin: 0; font-size: 0.84rem; color: var(--warning-color); }
 .link { border: none; background: none; padding: 0; font: inherit; cursor: pointer; color: var(--primary-color); text-decoration: underline; text-underline-offset: 2px; }
@@ -221,7 +249,7 @@ function remove(f: FoodItem) {
 .ff-hint { margin-right: auto; font-size: 0.78rem; color: var(--text-muted); }
 @media (max-width: 640px) {
 	.food-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-	.ff-name, .ff-serving { grid-column: 1 / -1; }
+	.ff-name, .ff-serving, .ff-cat { grid-column: 1 / -1; }
 	.ff-hint { display: none; }
 	.ff-actions { justify-content: flex-end; }
 }

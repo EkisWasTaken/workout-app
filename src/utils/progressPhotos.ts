@@ -199,7 +199,7 @@ export type SpeedKey = typeof SPEEDS[number]['key']
 
 export function frameLabel(p: { taken_on: string; weight_kg?: number | null }): string {
 	const date = format(parseISO(p.taken_on), 'd MMM yyyy')
-	return typeof p.weight_kg === 'number' ? `${date} · ${p.weight_kg.toFixed(1)} kg` : date
+	return typeof p.weight_kg === 'number' ? `${date}, ${p.weight_kg.toFixed(1)} kg` : date
 }
 
 export interface Comparison {

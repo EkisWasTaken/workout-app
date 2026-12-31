@@ -221,7 +221,7 @@ const comparison = computed(() => (before.value && after.value ? compare(before.
 /** Short labels — two pickers side by side on a phone have about 150px each. */
 const frameOptions = computed(() =>
 	frames.value.map(f => ({
-		label: `${format(parseISO(f.taken_on), 'd MMM yy')}${typeof f.weight_kg === 'number' ? ` · ${f.weight_kg.toFixed(1)}` : ''}`,
+		label: `${format(parseISO(f.taken_on), 'd MMM yy')}${typeof f.weight_kg === 'number' ? `, ${f.weight_kg.toFixed(1)} kg` : ''}`,
 		value: f.id,
 	})))
 const shortLabel = (f: ProgressPhoto) => frameOptions.value.find(o => o.value === f.id)?.label ?? f.taken_on
@@ -310,7 +310,7 @@ const exportSize = frameSize(720)
 			</div>
 			<p v-if="photosLoaded && photos.length" class="pv-due" :class="dueClass">
 				<n-icon :component="CalendarOutline" /> {{ dueLabel(due) }}
-				<span class="pv-due-pose">· {{ pose }}</span>
+				<span class="pv-due-pose">{{ pose }}</span>
 			</p>
 			<p class="pv-sub">
 				<n-icon :component="LockClosedOutline" />
@@ -484,7 +484,7 @@ const exportSize = frameSize(720)
 											<n-icon :component="LockClosedOutline" /> Unlocks at {{ MIN_TIMELAPSE_PHOTOS }} photos over {{ MIN_TIMELAPSE_SPAN_DAYS / 7 }} weeks
 										</template>
 										<template v-else>
-											{{ clipLength }}<template v-if="canRecordVideo"> · video {{ exportSize.width }}×{{ exportSize.height }}, recorded in real time</template>
+											{{ clipLength }}<template v-if="canRecordVideo">, video {{ exportSize.width }}×{{ exportSize.height }}, recorded in real time</template>
 										</template>
 									</span>
 								</template>
@@ -660,7 +660,7 @@ const exportSize = frameSize(720)
 	font-size: 1.2rem;
 	background: var(--primary-fill);
 	border-color: var(--primary-fill);
-	color: #fff;
+	color: var(--on-primary);
 }
 .pv-play:hover:not(:disabled) { background: var(--primary-fill-hover); }
 .pv-pos { margin-left: 8px; font-size: 0.8rem; color: var(--text-muted); }

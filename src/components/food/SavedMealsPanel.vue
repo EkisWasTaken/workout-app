@@ -29,7 +29,7 @@
 				</button>
 				<div class="mf-foot">
 					<span class="mf-total">
-						<strong class="mono">{{ Math.round(draftTotals.kcal) }}</strong> kcal ·
+						<strong class="mono">{{ Math.round(draftTotals.kcal) }}</strong> kcal,
 						<strong class="mono">{{ Math.round(draftTotals.grams) }}</strong> g total
 					</span>
 					<n-button size="small" quaternary @click="editing = null">Cancel</n-button>
@@ -44,7 +44,7 @@
 			<ul v-if="rows.length" class="rows">
 				<li v-for="r in rows" :key="r.meal.id" class="row">
 					<span class="r-name">{{ r.meal.name }}</span>
-					<span class="r-macros">{{ r.meal.items.length }} {{ r.meal.items.length === 1 ? 'food' : 'foods' }} · {{ r.grams }} g</span>
+					<span class="r-macros">{{ r.meal.items.length }} {{ r.meal.items.length === 1 ? 'food' : 'foods' }}, {{ r.grams }} g</span>
 					<span class="r-kcal mono">{{ r.kcal }}<small> kcal</small></span>
 					<span class="r-actions">
 						<button class="icon-btn" :aria-label="`Edit ${r.meal.name}`" @click="edit(r.meal)"><n-icon :component="CreateOutline" /></button>
@@ -72,7 +72,7 @@ const dialog = useDialog()
 const editing = ref<{ id?: number; name: string; items: DraftItem[] } | null>(null)
 const saving = ref(false)
 
-const foodOptions = computed(() => foods.value.map(f => ({ label: `${f.name} · ${Math.round(f.kcal_per_100g)} kcal/100 g`, value: f.id })))
+const foodOptions = computed(() => foods.value.map(f => ({ label: `${f.name}, ${Math.round(f.kcal_per_100g)} kcal/100 g`, value: f.id })))
 const validItems = computed(() => (editing.value?.items ?? [])
 	.filter((i): i is { food_id: number; grams: number } => i.food_id != null && !!i.grams && i.grams > 0))
 const duplicate = computed(() => {

@@ -22,9 +22,11 @@
  * press the button.
  */
 import { computed, ref, watch } from 'vue'
-import { NButton, NInputNumber, NSelect, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import { addDays, format, parseISO, startOfWeek } from 'date-fns'
 import CustomModal from './CustomModal.vue'
+import NumField from './NumField.vue'
+import PlanWeeks from './charts/PlanWeeks.vue'
 import { settings, saveSettings, bodyStats, ageFromBirthYear, pendingMigration } from '@/settings'
 import { MISSING_GOALS_COLUMNS } from '@/db'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
@@ -61,7 +63,7 @@ const emit = defineEmits<{ (e: 'update:show', v: boolean): void }>()
 
 const message = useMessage()
 const saving = ref(false)
-const expanded = ref<number | null>(null)
+const week = ref(1)
 
 const todayISO = () => format(new Date(), 'yyyy-MM-dd')
 
@@ -80,10 +82,6 @@ const sex = ref<Sex | null>(null)
 const activityLevel = ref<ActivityLevel | null>(null)
 const showStats = ref(false)
 
-const SEX_OPTIONS = [
-	{ label: 'Male', value: 'male' },
-	{ label: 'Female', value: 'female' },
-]
 const ACTIVITY_OPTIONS = ACTIVITY_LEVELS.map(a => ({ label: a.label, value: a.value }))
 
 /** The last date anything is scheduled on — the natural end of the window. */
@@ -100,7 +98,7 @@ function defaultEnd(): string {
 /** Re-prefill every time it opens, from the profile and the latest trend weight. */
 watch(() => props.show, open => {
 	if (!open) return
-	expanded.value = null
+	week.value = 1
 	// One decimal: the trend carries two, and a scale that reads 79.97 implies a
 	// precision body weight does not have.
 	const trend = props.currentWeightKg ?? storedWeightKg.value
@@ -198,13 +196,28 @@ const today = computed(() => thisWeek.value?.days.find(d => d.date === todayISO(
 
 const kcal = (n: number) => Math.round(n).toLocaleString()
 const kg = (n: number) => n.toFixed(1)
-const signed = (n: number) => `${n > 0 ? '−' : n < 0 ? '+' : ''}${Math.abs(Math.round(n)).toLocaleString()}`
 const weekLabel = (startDate: string) =>
-	`${format(parseISO(startDate), 'd MMM')} – ${format(addDays(parseISO(startDate), 6), 'd MMM')}`
+	`${format(parseISO(startDate), 'd MMM')} to ${format(addDays(parseISO(startDate), 6), 'd MMM')}`
 const dayLabel = (date: string) => format(parseISO(date), 'EEE d')
 const prettyDate = (date: string) => format(parseISO(date), 'd MMM yyyy')
 const sportsLabel = (sports: string[]) =>
-	sports.length ? sports.map(s => SPORT_LABELS[s as keyof typeof SPORT_LABELS] ?? s).join(' + ') : 'Rest'
+	sports.length ? [...new Set(sports)].map(s => SPORT_LABELS[s as keyof typeof SPORT_LABELS] ?? s).join(' and ') : 'Rest'
+
+/** Body weight at the end of each week, as steps. */
+const columns = computed(() => (plan.value?.weeks ?? []).map((w, i, all) => {
+	const month = (x: typeof w) => format(addDays(parseISO(x.startDate), 6), 'MMM')
+	return {
+		id: w.index, label: `Week ${w.index}`, value: `${kg(w.endWeightKg)} kg`, tick: !i || month(w) !== month(all[i - 1]) ? month(w) : '',
+		blocks: [{ size: w.endWeightKg, color: w.index !== week.value ? 'var(--graph-soft)' : 'var(--primary-color)' }],
+	}
+}))
+/** Low enough that the lightest week still has a column to tap. */
+const floor = computed(() => {
+	const v = columns.value.map(k => k.blocks[0].size), lo = Math.min(...v), hi = Math.max(...v)
+	return lo - Math.max(1, (hi - lo) * 0.35)
+})
+const picked = computed(() => plan.value?.weeks.find(w => w.index === week.value) ?? plan.value?.weeks[0] ?? null)
+const most = computed(() => Math.max(1, ...(picked.value?.days ?? []).map(d => Math.max(d.intakeKcal, d.burnKcal))))
 
 // ─── saving the stats ─────────────────────────────────────────────────────────
 
@@ -240,399 +253,142 @@ async function saveStats() {
 
 <template>
 	<CustomModal :show="show" title="Fuel plan" @update:show="emit('update:show', $event)">
-		<div class="fp-form">
-			<label class="fp-field">
-				<span class="fp-lbl">Weight now (kg)</span>
-				<n-input-number v-model:value="weightKg" :min="30" :max="250" :step="0.1" size="small" />
-			</label>
-			<label class="fp-field">
-				<span class="fp-lbl">Goal weight (kg)</span>
-				<n-input-number v-model:value="goalKg" :min="30" :max="250" :step="0.1" size="small" />
-			</label>
-			<label class="fp-field">
-				<span class="fp-lbl">Through</span>
-				<input v-model="throughDate" type="date" class="date-input" />
-			</label>
-		</div>
-		<p class="fp-hint">
-			Weight now is prefilled with your <strong>trend</strong> weight, not this morning's reading —
-			one weigh-in moves a kilo on hydration alone. Training energy is read from
-			{{ sourceLabel }}: {{ sessions.length }} session{{ sessions.length === 1 ? '' : 's' }} in range.
-		</p>
+		<div class="form-container">
+			<!-- Today first: the only number that changes what you do in the next hour. -->
+			<section v-if="today" class="fp-today">
+				<p>Eat today</p>
+				<p class="fp-big">{{ kcal(today.intakeKcal) }}<small>kcal</small></p>
+				<dl>
+					<div><dt>Protein</dt><dd>{{ today.macros.proteinG }} g</dd></div>
+					<div><dt>Carbs</dt><dd>{{ today.macros.carbsG }} g</dd></div>
+					<div><dt>Fat</dt><dd>{{ today.macros.fatG }} g</dd></div>
+					<div><dt>{{ sportsLabel(today.sports) }}</dt><dd>burns {{ kcal(today.burnKcal) }}</dd></div>
+				</dl>
+			</section>
 
-		<!-- The look you want on race day. Each card shows what it does to the weight you arrive at. -->
-		<div class="fp-goals" role="radiogroup" aria-label="Body goal">
-			<button v-for="g in goalOptions" :key="g.key" type="button" role="radio" class="fp-goal"
-				:class="{ on: bodyGoal === g.key }" :aria-checked="bodyGoal === g.key" @click="pickGoal(g.key)">
-				<span class="fp-goal-name">{{ g.label }}</span>
-				<span class="fp-goal-blurb">{{ g.blurb }}</span>
-				<span class="fp-goal-facts">
-					<span><strong class="mono">{{ g.proteinGPerKg }}</strong> g protein/kg</span>
-					<span>up to <strong class="mono">{{ +(g.lossFraction * 100).toFixed(2) }}%</strong> a week</span>
-				</span>
-				<span v-if="g.goalBy" class="fp-goal-out">
-					<strong class="mono">{{ kg(goalKg!) }} kg</strong> by {{ format(parseISO(g.goalBy), 'd MMM') }},
-					then hold{{ g.cutEnd ? ' to race day' : '' }}
-				</span>
-				<span v-else-if="g.weightKg !== null" class="fp-goal-out">
-					<strong class="mono">{{ kg(g.weightKg) }} kg</strong>
-					<template v-if="g.cutEnd"> by {{ format(parseISO(g.cutEnd), 'd MMM') }}, short of {{ kg(goalKg!) }}</template>
-					<template v-else> at the end of the plan, short of {{ kg(goalKg!) }}</template>
-				</span>
-			</button>
-		</div>
-		<p class="fp-hint">
-			<template v-if="bodyGoal">Tap the chosen goal again to go back to the plain plan.</template>
-			<template v-else>Pick the look you want on race day. It sets how fast you cut, how much protein you eat, and when the cut stops.</template>
-			Your goal weight decides how lean you end up, so set it lower for Ripped than for Race-lean.
-		</p>
-
-		<!-- Body stats. Shown open when they're what's missing, tucked away once set. -->
-		<div class="fp-stats">
-			<button class="fp-stats-head" @click="showStats = !showStats">
-				<span>About you</span>
-				<span v-if="!statsReady" class="fp-needed">Needed</span>
-				<span v-else class="fp-stats-sum">
-					{{ heightCm }} cm · {{ age }} · {{ sex === 'male' ? 'male' : 'female' }}
-				</span>
-				<span class="fp-caret">{{ showStats ? '−' : '+' }}</span>
-			</button>
-			<div v-if="showStats" class="fp-stats-body">
-				<div class="fp-form">
-					<label class="fp-field">
-						<span class="fp-lbl">Height (cm)</span>
-						<n-input-number v-model:value="heightCm" :min="120" :max="230" size="small" />
-					</label>
-					<label class="fp-field">
-						<span class="fp-lbl">Year of birth</span>
-						<n-input-number v-model:value="birthYear" :min="1900" :max="2020" size="small" />
-					</label>
-					<label class="fp-field">
-						<span class="fp-lbl">Sex</span>
-						<n-select v-model:value="sex" :options="SEX_OPTIONS" size="small" placeholder="Not set" />
-					</label>
-					<label class="fp-field fp-wide">
-						<span class="fp-lbl">Your day outside training</span>
-						<n-select v-model:value="activityLevel" :options="ACTIVITY_OPTIONS" size="small"
-							placeholder="Desk job, little walking" />
-					</label>
-				</div>
-				<p class="fp-hint">
-					Resting metabolism depends on height, age and sex as well as weight, so all three are
-					needed before this can give you a number instead of a guess. "Your day" covers work and
-					errands only — every session on your schedule is counted separately, so choosing a busier
-					option here would count your training twice.
-				</p>
-				<n-button v-if="statsChanged" size="small" :loading="saving" @click="saveStats">
-					Save to my profile
-				</n-button>
+			<div class="form-row">
+				<NumField v-model="weightKg" label="Weight now" unit="kg" :min="30" :max="250" :step="0.1" />
+				<NumField v-model="goalKg" label="Goal weight" unit="kg" :min="30" :max="250" :step="0.1" />
 			</div>
-		</div>
-
-		<div v-for="p in problems" :key="p.field + p.message" class="fp-problem">{{ p.message }}</div>
-
-		<p v-if="!statsReady && !problems.length" class="fp-problem">
-			Fill in your height, year of birth and sex above and the plan appears here.
-		</p>
-
-		<template v-if="plan">
-			<!-- Today first: the only row that changes what you do in the next hour. -->
-			<div v-if="today" class="fp-today">
-				<div class="fp-today-head">
-					<span class="fp-today-lbl">Today · {{ sportsLabel(today.sports) }}</span>
-					<span class="fp-today-burn">burn ~{{ kcal(today.burnKcal) }} kcal</span>
-				</div>
-				<div class="fp-today-main">
-					<span class="fp-today-val mono">{{ kcal(today.intakeKcal) }}</span>
-					<span class="fp-today-unit">kcal to eat</span>
-				</div>
-				<div class="fp-macros">
-					<span><strong class="mono">{{ today.macros.proteinG }}</strong>g protein</span>
-					<span><strong class="mono">{{ today.macros.carbsG }}</strong>g carbs</span>
-					<span><strong class="mono">{{ today.macros.fatG }}</strong>g fat</span>
-				</div>
-			</div>
-
-			<div class="fp-summary">
-				<span>eat <strong class="mono">{{ kcal(plan.avgIntakePerDay) }}</strong>/day avg</span>
-				<span>burn <strong class="mono">{{ kcal(plan.avgBurnPerDay) }}</strong>/day avg</span>
-				<span>
-					{{ plan.avgDeficitPerDay >= 0 ? 'deficit' : 'surplus' }}
-					<strong class="mono">{{ kcal(Math.abs(plan.avgDeficitPerDay)) }}</strong>/day
-				</span>
-				<span>
-					{{ kg(plan.startWeightKg) }} → <strong class="mono">{{ kg(plan.projectedWeightKg) }}</strong> kg
-				</span>
-			</div>
-
-			<div v-for="(n, i) in plan.notes" :key="i" class="fp-note" :class="n.level">{{ n.message }}</div>
-
-			<div class="fp-weeks">
-				<div v-for="w in plan.weeks" :key="w.index" class="fp-week"
-					:class="{ 'fp-week-now': thisWeek?.index === w.index }">
-					<button class="fp-week-head" @click="expanded = expanded === w.index ? null : w.index">
-						<span class="fp-wk">Wk {{ w.index }}</span>
-						<span class="fp-dates">{{ weekLabel(w.startDate) }}</span>
-						<span v-if="w.capped" class="fp-capped" title="Held back to a safe rate">Capped</span>
-						<span class="fp-weight mono">{{ kg(w.startWeightKg) }} → {{ kg(w.endWeightKg) }}</span>
-						<span class="fp-def mono" :class="{ surplus: w.deficitPerDay < 0 }">
-							{{ signed(w.deficitPerDay) }}
-						</span>
-						<span class="fp-caret">{{ expanded === w.index ? '−' : '+' }}</span>
-					</button>
-					<div v-if="expanded === w.index" class="fp-days">
-						<div class="fp-day fp-day-head">
-							<span></span><span></span><span>burn</span><span>eat</span><span>P / C / F</span>
-						</div>
-						<div v-for="d in w.days" :key="d.date" class="fp-day"
-							:class="{ 'fp-day-today': d.date === todayISO() }">
-							<span class="fp-dayname mono">{{ dayLabel(d.date) }}</span>
-							<span class="fp-sport">{{ sportsLabel(d.sports) }}</span>
-							<span class="mono">{{ kcal(d.burnKcal) }}</span>
-							<span class="mono fp-eat">{{ kcal(d.intakeKcal) }}</span>
-							<span class="mono fp-pcf">
-								{{ d.macros.proteinG }} / {{ d.macros.carbsG }} / {{ d.macros.fatG }}
-							</span>
-						</div>
-						<p class="fp-week-note">
-							Training costs {{ kcal(w.trainingKcal) }} kcal this week, on top of
-							{{ kcal(w.baselineKcal) }} a day just being you
-							(resting rate {{ kcal(w.bmrKcal) }}).
-						</p>
-					</div>
-				</div>
-			</div>
-
-			<p class="fp-foot">
-				Protein and fat are set by body weight and stay the same every day — carbohydrate carries
-				the training, which is what long runs actually run on. Weigh in a few times a week and let
-				the trend, not any single number here, tell you whether it's working: if your weight isn't
-				moving the way this predicts after three weeks, the intake is the number to adjust, not
-				the plan.
-				<template v-if="plan.goalDate">
-					Projected to reach {{ kg(plan.goalWeightKg) }} kg around
-					<strong>{{ prettyDate(plan.goalDate) }}</strong>.
-				</template>
+			<label class="form-group"><span class="form-legend">Until</span><input v-model="throughDate" type="date" /></label>
+			<p class="fp-note">
+				Weight now is your <strong>trend</strong>, not this morning's reading, because one weigh-in moves a kilo on water alone.
+				Training comes from {{ sourceLabel }}: {{ sessions.length }} session{{ sessions.length === 1 ? '' : 's' }}.
 			</p>
-		</template>
 
-		<div class="fp-actions">
-			<n-button size="small" @click="emit('update:show', false)">Close</n-button>
+			<!-- The look you want on race day. Each choice shows what it does to the weight you arrive at. -->
+			<fieldset class="form-group">
+				<legend class="form-legend fp-legend">How you want to look on race day</legend>
+				<div class="fp-goals">
+					<button v-for="g in goalOptions" :key="g.key" type="button" :aria-pressed="bodyGoal === g.key" @click="pickGoal(g.key)">
+						<strong>{{ g.label }}</strong>
+						<b v-if="g.goalBy || g.weightKg !== null">{{ kg(g.goalBy ? goalKg! : g.weightKg!) }}<small>kg</small></b>
+						<span v-if="g.goalBy">by {{ format(parseISO(g.goalBy), 'd MMMM') }}, then hold</span>
+						<span v-else-if="g.weightKg !== null">{{ g.cutEnd ? `by ${format(parseISO(g.cutEnd), 'd MMMM')}` : 'when the plan ends' }}{{ kg(g.weightKg) === kg(goalKg!) ? '' : `, short of ${kg(goalKg!)}` }}</span>
+						<span>{{ g.blurb }}</span>
+						<span>{{ g.proteinGPerKg }} g protein per kilo, up to {{ +(g.lossFraction * 100).toFixed(2) }}% lost a week</span>
+					</button>
+				</div>
+				<span class="field-hint">{{ bodyGoal ? 'Tap it again to go back to the plain plan.' : 'It sets how fast you cut, how much protein you eat and when the cut stops.' }} Your goal weight decides how lean you end up.</span>
+			</fieldset>
+
+			<!-- Open when it is what's missing, tucked away once set. -->
+			<section class="fp-you">
+				<button type="button" :aria-expanded="showStats" @click="showStats = !showStats">
+					<strong>About you</strong>
+					<span :class="{ need: !statsReady }">{{ statsReady ? `${heightCm} cm, ${age}, ${sex}` : 'Needed for the numbers' }}</span>
+				</button>
+				<div v-if="showStats" class="form-container">
+					<div class="form-row">
+						<NumField v-model="heightCm" label="Height" unit="cm" :min="120" :max="230" />
+						<NumField v-model="birthYear" label="Born in" :min="1900" :max="2020" />
+					</div>
+					<fieldset class="form-group"><legend class="form-legend fp-legend">Sex</legend>
+						<div class="choices"><button type="button" :aria-pressed="sex === 'male'" @click="sex = 'male'">Male</button><button type="button" :aria-pressed="sex === 'female'" @click="sex = 'female'">Female</button></div>
+					</fieldset>
+					<label class="form-group"><span class="form-legend">Your day outside training</span>
+						<select v-model="activityLevel"><option :value="null" disabled>Choose one</option><option v-for="o in ACTIVITY_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option></select>
+						<span class="field-hint">Work and errands only. Every session on your schedule is counted on its own, so a busier choice here would count your training twice.</span>
+					</label>
+					<button v-if="statsChanged" type="button" class="action-button" :disabled="saving" @click="saveStats">{{ saving ? 'Saving' : 'Save to my profile' }}</button>
+				</div>
+			</section>
+
+			<p v-for="p in problems" :key="p.field + p.message" class="fp-problem">{{ p.message }}</p>
+			<p v-if="!statsReady && !problems.length" class="fp-problem">Fill in your height, year of birth and sex above and the plan appears here.</p>
+
+			<section v-if="plan && picked" class="fp-plan">
+				<h3>{{ kg(plan.startWeightKg) }} to {{ kg(plan.projectedWeightKg) }} kg</h3>
+				<p class="fp-note">
+					On average you eat {{ kcal(plan.avgIntakePerDay) }} and burn {{ kcal(plan.avgBurnPerDay) }} kcal a day,
+					{{ kcal(Math.abs(plan.avgDeficitPerDay)) }} {{ plan.avgDeficitPerDay >= 0 ? 'less' : 'more' }} than you use.
+					<template v-if="plan.goalDate">You reach {{ kg(plan.goalWeightKg) }} kg around {{ prettyDate(plan.goalDate) }}.</template>
+				</p>
+				<PlanWeeks v-model="week" :weeks="columns" :floor="floor" />
+				<div>
+					<p class="fp-week"><strong>Week {{ picked.index }}</strong> {{ weekLabel(picked.startDate) }}, {{ kcal(Math.abs(picked.deficitPerDay)) }} kcal {{ picked.deficitPerDay >= 0 ? 'under' : 'over' }} a day{{ picked.capped ? '. Held back to a safe rate' : '' }}</p>
+					<ul class="fp-days">
+						<li v-for="d in picked.days" :key="d.date" :class="{ now: d.date === todayISO() }">
+							<span>{{ dayLabel(d.date) }}<small>{{ sportsLabel(d.sports) }}</small></span>
+							<span class="fp-bar" :title="`Burn ${kcal(d.burnKcal)} kcal`"><i :style="{ width: `${(d.intakeKcal / most) * 100}%` }" /><u :style="{ left: `${(d.burnKcal / most) * 100}%` }" /></span>
+							<b>{{ kcal(d.intakeKcal) }}<small>{{ d.macros.proteinG }}, {{ d.macros.carbsG }}, {{ d.macros.fatG }} g</small></b>
+						</li>
+					</ul>
+					<p class="field-hint">Bars are what you eat, the line is what you burn. Grams are protein, carbs and fat.</p>
+				</div>
+				<p v-for="(n, i) in plan.notes" :key="i" class="fp-tell" :class="n.level">{{ n.message }}</p>
+				<p class="fp-note">
+					Protein and fat follow your body weight and stay the same every day. Carbs carry the training. If your weight isn't
+					moving like this after three weeks, change what you eat, not the plan.
+				</p>
+			</section>
 		</div>
 	</CustomModal>
 </template>
 
 <style scoped>
-.fp-form {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 12px;
-	margin-bottom: 10px;
-}
-.fp-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.fp-wide { grid-column: 1 / -1; }
-.fp-lbl {
-	font-size: 0.74rem;
-	
-	color: var(--text-muted);
-}
-.fp-hint { margin: 0 0 12px; font-size: 0.74rem; line-height: 1.5; color: var(--text-muted); }
+.fp-legend { margin-bottom: 7px; }
+.fp-today { padding: 20px 22px; border-radius: 22px; background: var(--primary-fill); color: var(--on-primary); }
+.fp-today p, .fp-today dl, .fp-today dd { margin: 0; }
+.fp-today > p:first-child { font-weight: 650; }
+.fp-big { font-size: clamp(3.4rem, 14vw, 4.6rem); font-weight: 800; font-stretch: 112%; letter-spacing: -0.05em; line-height: 1; }
+.fp-big small { margin-left: 6px; font-size: 1.1rem; font-weight: 650; font-stretch: 100%; letter-spacing: 0; }
+.fp-today dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 14px; }
+.fp-today dt { font-size: 0.85rem; }
+.fp-today dd { font-weight: 750; font-size: 1.05rem; }
+.fp-note { margin: 0; font-size: 0.94rem; line-height: 1.5; color: var(--text-secondary); }
 
-/* Safari gives date inputs an intrinsic width they won't shrink below unless
-   appearance is cleared, which is enough to push a whole row off a phone.
-   16px keeps iOS from zooming the page in when the field takes focus. */
-.date-input {
-	background: var(--surface-2); border: 1px solid var(--border-color);
-	color: var(--text-color); padding: 6px 10px; font-family: var(--font-family);
-	font-size: 0.86rem; border-radius: var(--radius-sm); outline: none;
-	-webkit-appearance: none; appearance: none;
-	box-sizing: border-box; min-width: 0; min-height: 34px; width: 100%;
-}
-@media (max-width: 768px) { .date-input { font-size: 16px; min-height: 38px; } }
-.date-input:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px var(--primary-soft); }
+.fp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.fp-goals button { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 0; border-radius: 20px; background: var(--surface-2); color: var(--text-color); font: 500 0.88rem/1.4 var(--font-family); text-align: left; cursor: pointer; }
+.fp-goals button:hover { background: var(--surface-hover); }
+.fp-goals strong { font-size: 1rem; font-weight: 750; }
+.fp-goals b { font-size: 1.9rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; line-height: 1.1; }
+.fp-goals small { margin-left: 3px; font-size: 0.9rem; font-stretch: 100%; letter-spacing: 0; }
+.fp-goals [aria-pressed='true'] { background: var(--text-color); color: var(--background-color); }
 
-.fp-goals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
-@media (max-width: 640px) { .fp-goals { grid-template-columns: 1fr; } }
-.fp-goal {
-	display: flex; flex-direction: column; gap: 6px; text-align: left; cursor: pointer;
-	padding: 10px 12px; border-radius: var(--radius-sm); font: inherit;
-	background: var(--surface-2); border: 1px solid var(--border-color); color: var(--text-color);
-	transition: border-color 0.15s, background 0.15s;
-}
-.fp-goal:hover { border-color: color-mix(in srgb, var(--primary-color) 45%, var(--border-color)); }
-.fp-goal:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-.fp-goal.on { border-color: var(--primary-color); background: var(--primary-soft); }
-.fp-goal-name { font-size: 0.86rem; font-weight: 700; }
-.fp-goal.on .fp-goal-name { color: var(--primary-color); }
-.fp-goal-blurb { font-size: 0.74rem; line-height: 1.45; color: var(--text-secondary); }
-.fp-goal-facts { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 0.72rem; color: var(--text-muted); }
-.fp-goal-facts strong { color: var(--text-color); font-weight: 600; }
-.fp-goal-out { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--border-subtle); font-size: 0.74rem; color: var(--text-muted); }
-.fp-goal-out strong { color: var(--text-color); font-size: 0.86rem; }
+.fp-you { border-radius: 20px; background: var(--surface-2); }
+.fp-you > button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 16px 18px; border: 0; border-radius: 20px; background: none; color: var(--text-color); font: 500 0.96rem var(--font-family); text-align: left; cursor: pointer; }
+.fp-you > button span { color: var(--text-secondary); }
+.fp-you > button .need { color: var(--warning-color); font-weight: 650; }
+.fp-you > div { padding: 4px 18px 18px; }
+.fp-you :deep(input), .fp-you select, .fp-you .choices button:not([aria-pressed='true']), .fp-you .action-button { background: var(--surface-elevated); }
 
-.fp-stats {
-	border: 1px solid var(--border-color);
-	border-radius: var(--radius-sm);
-	background: var(--surface-2);
-	margin-bottom: 12px;
-	overflow: hidden;
-}
-.fp-stats-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 100%;
-	padding: 8px 12px;
-	background: transparent;
-	border: none;
-	color: var(--text-color);
-	font: inherit;
-	font-size: 0.82rem;
-	cursor: pointer;
-	text-align: left;
-}
-.fp-stats-head:hover { background: var(--surface-hover); }
-.fp-stats-sum { margin-left: auto; font-size: 0.76rem; color: var(--text-muted); }
-.fp-needed {
-	margin-left: auto;
-	font-size: 0.72rem;
-	
-	padding: 1px 7px;
-	border-radius: 999px;
-	background: var(--warning-soft);
-	color: var(--warning-color);
-}
-.fp-stats-body { padding: 10px 12px 12px; border-top: 1px solid var(--border-subtle); }
-.fp-stats-body .fp-hint { margin-bottom: 8px; }
+.fp-problem, .fp-tell { margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--surface-2); font-size: 0.94rem; line-height: 1.5; }
+.fp-tell.warn { background: var(--warning-soft); }
+.fp-problem, .fp-tell.error { background: var(--danger-soft); }
 
-.fp-problem {
-	font-size: 0.8rem;
-	line-height: 1.5;
-	padding: 8px 11px;
-	border-radius: var(--radius-sm);
-	background: var(--danger-soft);
-	color: var(--danger-color);
-	margin-bottom: 10px;
-}
-
-.fp-today {
-	padding: 12px 14px;
-	margin-bottom: 12px;
-	border-radius: var(--radius-sm);
-	border-left: 2px solid var(--primary-color);
-	background: var(--surface-2);
-}
-.fp-today-head { display: flex; align-items: baseline; gap: 10px; }
-.fp-today-lbl {
-	font-size: 0.74rem;
-	
-	color: var(--text-secondary);
-}
-.fp-today-burn { margin-left: auto; font-size: 0.74rem; color: var(--text-muted); }
-.fp-today-main { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
-.fp-today-val { font-size: 1.7rem; font-weight: 600; line-height: 1.1; color: var(--text-color); }
-.fp-today-unit { font-size: 0.8rem; color: var(--text-muted); }
-.fp-macros { display: flex; gap: 16px; margin-top: 6px; font-size: 0.78rem; color: var(--text-secondary); }
-.fp-macros strong { color: var(--text-color); }
-
-.fp-summary {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 16px;
-	padding: 10px 12px;
-	margin-bottom: 10px;
-	border-radius: var(--radius-sm);
-	background: var(--surface-2);
-	font-size: 0.8rem;
-	color: var(--text-secondary);
-}
-.fp-summary strong { color: var(--text-color); }
-
-.fp-note {
-	font-size: 0.78rem;
-	line-height: 1.55;
-	padding: 8px 11px;
-	border-radius: var(--radius-sm);
-	margin-bottom: 8px;
-	background: var(--surface-2);
-	color: var(--text-secondary);
-}
-.fp-note.warn { background: var(--warning-soft); color: var(--warning-color); }
-.fp-note.error { background: var(--danger-soft); color: var(--danger-color); }
-
-.fp-weeks {
-	border: 1px solid var(--border-color);
-	border-radius: var(--radius-sm);
-	overflow: hidden;
-	max-height: 300px;
-	overflow-y: auto;
-	margin-top: 4px;
-}
-.fp-week + .fp-week { border-top: 1px solid var(--border-subtle); }
-.fp-week-now { background: var(--primary-soft); }
-.fp-week-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 100%;
-	padding: 8px 12px;
-	background: transparent;
-	border: none;
-	color: var(--text-color);
-	font: inherit;
-	font-size: 0.8rem;
-	cursor: pointer;
-	text-align: left;
-}
-.fp-week-head:hover { background: var(--surface-hover); }
-.fp-wk { color: var(--text-muted); font-size: 0.72rem; width: 38px; flex-shrink: 0; }
-.fp-dates { color: var(--text-secondary); font-size: 0.74rem; }
-.fp-capped {
-	font-size: 0.72rem;
-	
-	padding: 1px 6px;
-	border-radius: 999px;
-	background: var(--warning-soft);
-	color: var(--warning-color);
-}
-.fp-weight { margin-left: auto; font-size: 0.76rem; color: var(--text-secondary); }
-.fp-def { font-size: 0.78rem; color: var(--primary-color); width: 52px; text-align: right; }
-.fp-def.surplus { color: var(--success-color); }
-.fp-caret { color: var(--text-muted); width: 10px; text-align: center; }
-
-.fp-days { padding: 2px 12px 8px; }
-.fp-day {
-	display: grid;
-	grid-template-columns: 58px 1fr 52px 52px 86px;
-	gap: 8px;
-	padding: 3px 0;
-	font-size: 0.75rem;
-	color: var(--text-secondary);
-	align-items: baseline;
-}
-.fp-day > :nth-child(n + 3) { text-align: right; }
-.fp-day-head {
-	font-size: 0.72rem;
-	
-	color: var(--text-muted);
-	border-bottom: 1px solid var(--border-subtle);
-	padding-bottom: 4px;
-	margin-bottom: 2px;
-}
-.fp-day-today .fp-dayname, .fp-day-today .fp-sport { color: var(--primary-color); font-weight: 600; }
-.fp-dayname { color: var(--text-muted); }
-.fp-sport { color: var(--text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fp-eat { color: var(--text-color); font-weight: 600; }
-.fp-pcf { color: var(--text-muted); }
-.fp-week-note { margin: 8px 0 0; font-size: 0.72rem; line-height: 1.5; color: var(--text-muted); }
-
-.fp-foot { font-size: 0.76rem; line-height: 1.55; color: var(--text-muted); margin: 12px 0 0; }
-.fp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-
-@media (max-width: 600px) {
-	.fp-form { grid-template-columns: 1fr 1fr; }
-	.fp-day { grid-template-columns: 50px 1fr 48px 48px; }
-	.fp-pcf { display: none; }
-	.fp-day-head > :nth-child(5) { display: none; }
-}
+.fp-plan { display: flex; flex-direction: column; gap: 16px; }
+.fp-plan h3 { margin: 6px 0 -8px; font-size: 1.8rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.04em; }
+.fp-week { margin: 0 0 8px; color: var(--text-secondary); }
+.fp-week strong { margin-right: 4px; color: var(--text-color); }
+.fp-days { list-style: none; margin: 0 0 8px; padding: 0; }
+.fp-days li { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 7px 0; }
+.fp-days small { display: block; font-size: 0.82rem; font-weight: 500; color: var(--text-secondary); }
+.fp-days span:first-child { font-weight: 600; }
+.fp-days .now span:first-child { font-weight: 800; }
+.fp-days b { min-width: 92px; text-align: right; font-weight: 750; }
+.fp-bar { position: relative; height: 22px; }
+.fp-bar i { display: block; height: 100%; border-radius: 6px; background: var(--graph-soft); }
+.now .fp-bar i { background: var(--primary-color); }
+.fp-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--text-color); }
 </style>

@@ -317,7 +317,7 @@ watch(drawn, draw)
 					:key="p.key"
 					class="chip"
 					:class="{ on: selectedPlace === p.key }"
-					:title="`${runWord(p.activities.length)} · ${(p.totalDistance / 1000).toFixed(0)} km`"
+					:title="`${runWord(p.activities.length)}, ${(p.totalDistance / 1000).toFixed(0)} km`"
 					@click="pickPlace(p.key)"
 				>
 					{{ p.label }}<span class="chip-n">{{ p.activities.length }}</span>

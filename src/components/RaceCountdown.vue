@@ -44,10 +44,10 @@ const nextRace = computed(() => upcomingRaces.value[0]);
 const followingRaces = computed(() => upcomingRaces.value.slice(1, 4));
 const tooltip = computed(() => {
   if (!nextRace.value) return '';
-  const head = `Next race: ${nextRace.value.name} · ${formatDateShort(nextRace.value.date)}`;
+  const head = `Next race: ${nextRace.value.name}, ${formatDateShort(nextRace.value.date)}`;
   return followingRaces.value.length
     ? `${head}
-Then: ${followingRaces.value.map(r => `${r.name} · ${formatDateShort(r.date)}`).join(', ')}`
+Then: ${followingRaces.value.map(r => `${r.name} ${formatDateShort(r.date)}`).join(', ')}`
     : head;
 });
 

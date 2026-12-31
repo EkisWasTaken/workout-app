@@ -173,7 +173,7 @@ describe('frameDurations', () => {
 describe('frameLabel', () => {
 	it('shows the date, and the weight when there is one', () => {
 		expect(frameLabel({ taken_on: '2026-03-01' })).toBe('1 Mar 2026')
-		expect(frameLabel({ taken_on: '2026-03-01', weight_kg: 83.44 })).toBe('1 Mar 2026 · 83.4 kg')
+		expect(frameLabel({ taken_on: '2026-03-01', weight_kg: 83.44 })).toBe('1 Mar 2026, 83.4 kg')
 	})
 })
 

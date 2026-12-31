@@ -92,8 +92,8 @@ describe('sessionPace — which VDOT drives which zone', () => {
 
 	it('puts a heart-rate ceiling on easy and recovery sessions only', () => {
 		const capped = { ...SOURCES, easyHrCap: 155 }
-		expect(sessionPace(w('Easy'), capped)!.zone).toBe('Easy · under 155 bpm')
-		expect(sessionPace(w('Recovery'), capped)!.zone).toBe('Recovery · under 155 bpm')
+		expect(sessionPace(w('Easy'), capped)!.zone).toBe('Easy, under 155 bpm')
+		expect(sessionPace(w('Recovery'), capped)!.zone).toBe('Recovery, under 155 bpm')
 		expect(sessionPace(w('Threshold'), capped)!.zone).toBe('Threshold')
 	})
 

@@ -6,7 +6,7 @@
  * browser without IntersectionObserver.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { useDebounceFn, useMediaQuery, useResizeObserver } from '@vueuse/core'
+import { useMediaQuery } from '@vueuse/core'
 
 const STORAGE_KEY = 'animations'
 const stored = () => {
@@ -59,15 +59,6 @@ export function useInView(target: Ref<Element | null | undefined>, delay = 250) 
 		clearTimeout(timer)
 	})
 	return inView
-}
-
-/** The element's width, measured on mount and again 200 ms after it stops resizing. */
-export function useChartWidth(target: Ref<HTMLElement | null | undefined>) {
-	const width = ref(0)
-	const measure = () => (width.value = Math.round(target.value?.clientWidth ?? 0))
-	onMounted(measure)
-	useResizeObserver(target, useDebounceFn(measure, 200))
-	return width
 }
 
 // ─── count-up ─────────────────────────────────────────────────────────────────

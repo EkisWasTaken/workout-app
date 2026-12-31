@@ -16,14 +16,15 @@ import { db } from './db'
 import { activityApi } from './activities'
 import { settings } from './settings'
 import { setActivities, setWorkouts } from './fitness'
-import { parseISO } from 'date-fns'
+import { format, parseISO } from 'date-fns'
+import { stackWeeks } from './utils/weekGraphs'
 import { buildActivityIndex, effectiveDistanceKm, effectiveWorkoutType, recordedEnergy, recordedHills, resolveActivity } from './utils/workoutSport'
-import { activitySport } from './utils/activityStats'
+import { activitySport, type ActivitySport } from './utils/activityStats'
 import { observedMaxHR, relativeEffort } from './utils/analysis'
 import { isDistanceSport, type SportType } from './utils/workouts'
 import {
 	actDate, bestEffortProgress, bikeProgress, bodyProgress, gymProgress,
-	runningProgress, sessionRpeLoad, trainingLoad, volumeRamp, weeklyTotals,
+	runningProgress, sessionRpeLoad, trainingLoad, volumeRamp, weekWindows,
 	type Act, type DistanceSession, type EstimatedLoad,
 } from './utils/progress'
 import type { DailyWeight, RaceGoal, Workout } from './types'
@@ -155,11 +156,17 @@ function distanceSessions(sport: 'running' | 'bike'): DistanceSession[] {
 export const runSessions = computed(() => distanceSessions('running'))
 export const bikeSessions = computed(() => distanceSessions('bike'))
 
-const kmByWeek = (sessions: DistanceSession[], weeks: number) =>
-	weeklyTotals(sessions, s => s.date, s => s.km, weeks, today.value)
-
-export const runKmByWeek = computed(() => kmByWeek(runSessions.value, 12))
-export const bikeKmByWeek = computed(() => kmByWeek(bikeSessions.value, 12))
+const planned = (sport: SportType) => workouts.value
+	.filter(w => w.isCompleted !== 1 && sportOf(w) === sport && w.date >= format(today.value, 'yyyy-MM-dd'))
+/** Twelve weeks of a distance sport, session by session, with what is still planned this week. */
+const stack = (sport: 'running' | 'bike', sessions: DistanceSession[]) => {
+	const say = (d: Date, km: number, name: string) => `${name}, ${format(d, 'EEE d MMM')}: ${Math.round(km * 10) / 10} km`
+	return stackWeeks(weekWindows(12, today.value),
+		sessions.map(s => ({ date: s.date, size: s.km, title: say(s.date, s.km, s.activity?.name || (sport === 'running' ? 'Run' : 'Ride')) })),
+		planned(sport).map(w => ({ date: parseISO(w.date), size: w.distance ?? 0, title: say(parseISO(w.date), w.distance ?? 0, w.name) })))
+}
+export const runStack = computed(() => stack('running', runSessions.value))
+export const bikeStack = computed(() => stack('bike', bikeSessions.value))
 
 export const gymSessions = computed(() => completed.value.filter(w => sportOf(w) === 'gym'))
 
@@ -217,9 +224,9 @@ export const currentWeightKg = computed<number | null>(() => {
  */
 const DEFAULT_GYM_MINUTES = 60
 
-export const estimatedLoads = computed<EstimatedLoad[]>(() => {
+export const estimatedLoads = computed<(EstimatedLoad & { sport: SportType })[]>(() => {
 	const { maxHR, restHR } = hrSettings.value
-	const out: EstimatedLoad[] = []
+	const out: (EstimatedLoad & { sport: SportType })[] = []
 	for (const w of completed.value) {
 		const a = resolveActivity(w, activityIndex.value)
 		if (a && maxHR && relativeEffort(a, maxHR, restHR, settings.sex) !== null) continue
@@ -227,7 +234,7 @@ export const estimatedLoads = computed<EstimatedLoad[]>(() => {
 		const minutes = w.actualDuration || (a?.moving_time ? a.moving_time / 60 : 0) || w.duration
 			|| (sportOf(w) === 'gym' ? DEFAULT_GYM_MINUTES : 0)
 		const load = sessionRpeLoad(minutes, w.rpe)
-		if (load) out.push({ day: w.date.slice(0, 10), load })
+		if (load) out.push({ day: w.date.slice(0, 10), load, sport: sportOf(w) })
 	}
 	return out
 })
@@ -240,6 +247,8 @@ export const bests = computed(() => bestEffortProgress(activities.value, 90, tod
 
 export const ramp = computed(() => volumeRamp(runSessions.value, today.value))
 
+const SPORT_OF_ACTIVITY: Partial<Record<ActivitySport, SportType>> = { run: 'running', ride: 'bike' }
+
 /**
  * Every session's heart-rate load, for the weekly effort comparison.
  *
@@ -251,10 +260,10 @@ export const effortPoints = computed(() => {
 	const { maxHR, restHR } = hrSettings.value
 	const recorded = maxHR ? activities.value.flatMap(a => {
 		const effort = relativeEffort(a, maxHR, restHR, settings.sex)
-		return effort === null ? [] : [{ date: actDate(a), effort }]
+		return effort === null ? [] : [{ date: actDate(a), effort, sport: SPORT_OF_ACTIVITY[activitySport(a)] ?? 'other' as SportType }]
 	}) : []
 	// Same sessions, same scale as the fitness chart, so the two can't disagree.
-	return [...recorded, ...estimatedLoads.value.map(e => ({ date: parseISO(e.day), effort: e.load }))]
+	return [...recorded, ...estimatedLoads.value.map(e => ({ date: parseISO(e.day), effort: e.load, sport: e.sport }))]
 })
 
 // ─── which tabs to show ───────────────────────────────────────────────────────

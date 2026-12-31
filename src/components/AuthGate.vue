@@ -1,5 +1,6 @@
 <template>
 	<div class="auth-gate">
+		<TrackLanes />
 		<div class="auth-box" :class="{ shake: shaking }">
 			<div class="auth-logo">
 				<BrandLogo :size="44" />
@@ -7,7 +8,7 @@
 			<h1 class="auth-title">{{ TITLES[mode] }}</h1>
 			<p class="auth-sub">
 				<template v-if="mode === 'newpassword'">Choose a new password for {{ auth.user?.email }}</template>
-				<template v-else>Trainlog · your schedule &amp; stats, private to you</template>
+				<template v-else>Your schedule and stats, private to you</template>
 			</p>
 
 			<p v-if="auth.linkError && mode !== 'newpassword'" class="auth-error top">{{ auth.linkError }}</p>
@@ -109,6 +110,7 @@
 import { computed, ref } from 'vue'
 import { auth, resetPassword, signIn, signOut, signUp, updatePassword } from '../auth'
 import BrandLogo from './BrandLogo.vue'
+import TrackLanes from './theme/TrackLanes.vue'
 
 type Mode = 'signin' | 'signup' | 'newpassword'
 
@@ -264,19 +266,27 @@ async function cancelReset() {
 }
 
 .auth-box {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	width: 320px;
-	max-width: calc(100vw - 40px);
+	width: 384px;
+	max-width: calc(100vw - 32px);
+	box-sizing: border-box;
+	padding: 32px 28px;
+	background: var(--surface-color);
+	border: 1px solid var(--card-edge);
+	border-radius: var(--radius-lg);
 }
+.auth-input::placeholder { color: var(--text-muted); opacity: 1; }
 
 .auth-logo { margin-bottom: 20px; display: flex; justify-content: center; }
 
 .auth-title {
-	font-size: 1.5rem;
-	font-family: var(--font-serif);
-	font-weight: 400;
+	font-size: 1.7rem;
+	font-weight: 800;
+	font-stretch: 114%;
+	letter-spacing: -0.04em;
 	margin: 0 0 6px;
 	color: var(--text-color);
 }
@@ -300,7 +310,7 @@ async function cancelReset() {
 	height: 46px;
 	padding: 0 14px;
 	font-size: 0.95rem;
-	background: var(--surface-color);
+	background: var(--surface-2);
 	border: 1.5px solid var(--border-strong);
 	border-radius: var(--radius);
 	color: var(--text-color);

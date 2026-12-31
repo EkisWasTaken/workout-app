@@ -64,7 +64,7 @@ const kcal = (n: number) => Math.round(n).toLocaleString()
 				</template>
 			</p>
 			<router-link :to="blocked === 'weight' ? '/schedule' : '/profile'" class="fc-link">
-				{{ blocked === 'weight' ? 'Log weight' : 'Open profile' }} →
+				{{ blocked === 'weight' ? 'Log weight' : 'Open profile' }}
 			</router-link>
 		</template>
 
@@ -88,7 +88,7 @@ const kcal = (n: number) => Math.round(n).toLocaleString()
 
 		<template v-else-if="day">
 			<div class="fc-head">
-				<span class="fc-kicker"><n-icon :component="FlameOutline" /> {{ label }} · {{ sports }}</span>
+				<span class="fc-kicker"><n-icon :component="FlameOutline" /> {{ label }}, {{ sports }}</span>
 				<span class="fc-burn">burn ~{{ kcal(day.burnKcal) }}</span>
 			</div>
 			<div class="fc-main">

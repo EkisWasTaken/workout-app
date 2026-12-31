@@ -198,7 +198,7 @@ watch(() => [props.polyline, props.color], drawRoute)
 	display: inline-block;
 }
 .legend-dot + .legend-dot { margin-left: 10px; }
-.legend-finish { background: #e2e8f0; }
+.legend-finish { background: #e2e8f0; box-shadow: 0 0 0 1px var(--border-strong); }
 
 .legend-hint { margin-left: auto; font-size: 0.74rem; opacity: 0.8; }
 

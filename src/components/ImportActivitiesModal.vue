@@ -16,7 +16,7 @@
 			>
 				<n-icon :component="CloudUploadOutline" class="drop-icon" />
 				<span v-if="!parsing">Click to choose files or drag them here</span>
-				<span v-else class="ascii-spinner">Parsing {{ parsingName }}</span>
+				<span v-else class="ascii-spinner">Reading {{ parsingName }}</span>
 				<input
 					ref="fileInput"
 					type="file"
@@ -28,7 +28,7 @@
 			</div>
 
 			<div v-if="errors.length" class="parse-errors">
-				<div v-for="(err, i) in errors" :key="i" class="parse-error">⚠ {{ err }}</div>
+				<div v-for="(err, i) in errors" :key="i" class="parse-error">{{ err }}</div>
 			</div>
 
 			<div v-if="parsed.length" class="parsed-list">
@@ -37,10 +37,8 @@
 					<div class="parsed-info">
 						<span class="parsed-name">{{ item.activity.name }}</span>
 						<span class="parsed-meta mono">
-							{{ item.activity.start_date_local.slice(0, 10) }}
-							· {{ (item.activity.distance / 1000).toFixed(2) }} km
-							· {{ Math.round(item.activity.moving_time / 60) }} min
-							<template v-if="item.activity.average_heartrate"> · {{ Math.round(item.activity.average_heartrate) }} bpm</template>
+							{{ item.activity.start_date_local.slice(0, 10) }}, {{ (item.activity.distance / 1000).toFixed(2) }} km,
+							{{ Math.round(item.activity.moving_time / 60) }} min<template v-if="item.activity.average_heartrate">, {{ Math.round(item.activity.average_heartrate) }} bpm</template>
 						</span>
 					</div>
 					<span class="parsed-sport" :style="{ color: sportChipColor(item.activity.sport_type) }">{{ item.activity.sport_type }}</span>
@@ -165,8 +163,8 @@ async function saveAll() {
 			}
 		}
 		message.success(`Imported ${imported} activit${imported === 1 ? 'y' : 'ies'}`
-			+ (completed ? ` · ${completed} planned session${completed === 1 ? '' : 's'} completed` : '')
-			+ (duplicates ? ` · ${duplicates} already existed` : ''))
+			+ (completed ? `, ${completed} planned session${completed === 1 ? '' : 's'} completed` : '')
+			+ (duplicates ? `, ${duplicates} already existed` : ''))
 		reset()
 		emit('imported')
 		emit('update:show', false)
@@ -192,50 +190,20 @@ function reset() {
 </script>
 
 <style scoped>
-.import-body { display: flex; flex-direction: column; gap: 14px; }
-.import-hint { margin: 0; font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; }
-
-.drop-zone {
-	border: 1.5px dashed var(--border-strong);
-	border-radius: var(--radius);
-	padding: 28px 16px;
-	display: flex; flex-direction: column; align-items: center; gap: 8px;
-	color: var(--text-secondary); font-size: 0.85rem;
-	cursor: pointer; transition: border-color 0.15s, background 0.15s;
-}
+.import-body { display: flex; flex-direction: column; gap: 18px; }
+.import-hint { margin: 0; font-size: 0.95rem; line-height: 1.5; color: var(--text-secondary); }
+.drop-zone { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 44px 20px; border: 2px dashed var(--border-strong); border-radius: 20px; font-weight: 650; text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
 .drop-zone:hover, .drop-zone.over { border-color: var(--primary-color); background: var(--primary-soft); }
-.drop-icon { font-size: 1.8rem; color: var(--text-muted); }
-
-.parse-errors { display: flex; flex-direction: column; gap: 4px; }
-.parse-error { font-size: 0.78rem; color: var(--danger-color); background: var(--danger-soft); padding: 6px 10px; border-radius: var(--radius-sm); }
-
-.parsed-list { display: flex; flex-direction: column; gap: 8px; }
-.parsed-row {
-	display: flex; align-items: center; gap: 12px;
-	background: var(--surface-2); border: 1px solid var(--border-color);
-	border-radius: var(--radius-sm); padding: 10px 12px;
-}
+.drop-icon { font-size: 2.6rem; color: var(--primary-color); }
+.parse-errors { display: flex; flex-direction: column; gap: 6px; }
+.parse-error { padding: 12px 16px; border-radius: 14px; background: var(--danger-soft); color: var(--danger-color); font-size: 0.9rem; }
+.parsed-list { display: flex; flex-direction: column; gap: 4px; }
+.parsed-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
 .parsed-row.off { opacity: 0.45; }
+.parsed-list input { width: 20px; height: 20px; accent-color: var(--primary-color); flex-shrink: 0; }
 .parsed-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.parsed-name { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.parsed-meta { font-size: 0.74rem; color: var(--text-muted); }
-.parsed-sport { font-size: 0.72rem; font-weight: 700; text-transform: capitalize; flex-shrink: 0; }
-
-.create-workouts-toggle {
-	display: flex; align-items: center; gap: 8px;
-	font-size: 0.82rem; color: var(--text-secondary); cursor: pointer;
-	margin-top: 4px;
-}
-
-.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
-.action-button {
-	background: var(--surface-2); border: 1px solid var(--border-color); color: var(--text-color);
-	padding: 9px 15px; border-radius: var(--radius-sm); cursor: pointer;
-	font-family: var(--font-family); font-size: 0.85rem; font-weight: 500;
-	display: inline-flex; align-items: center; gap: 7px;
-}
-.action-button:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
-.action-button.primary { background: var(--primary-soft); border-color: transparent; color: var(--primary-color); font-weight: 600; }
-.action-button.primary:hover:not(:disabled) { border-color: var(--primary-color); }
-.action-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.parsed-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parsed-meta { font-size: 0.86rem; color: var(--text-secondary); }
+.parsed-sport { font-size: 0.86rem; font-weight: 700; text-transform: capitalize; flex-shrink: 0; }
+.create-workouts-toggle { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; font-size: 0.95rem; cursor: pointer; }
 </style>

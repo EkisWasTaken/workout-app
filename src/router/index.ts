@@ -45,10 +45,12 @@ const routes = [
 	},
 	// Legacy redirects
 	{ path: "/overview", redirect: "/" },
-	{ path: "/progress", redirect: "/" },
+	{ path: "/progress", redirect: { path: "/", query: { tab: "progress" } } },
 	{ path: "/dashboard", redirect: "/schedule" },
 	{ path: "/ui-lab", redirect: "/profile" },
 	{ path: "/exercises", redirect: { path: "/templates", query: { tab: "exercises" } } },
+	// A mistyped or outdated address lands on Home rather than an empty page.
+	{ path: "/:unknown(.*)*", redirect: "/" },
 ];
 
 const router = createRouter({

@@ -4,8 +4,9 @@ import { NConfigProvider, NDialogProvider, NMessageProvider } from 'naive-ui'
 import { addDays, format } from 'date-fns'
 import '../style.css'
 import '../styles/app.css'
+import '../styles/themes.css'
 import '../styles/stats.css'
-import '../components/charts/charts.css'
+import '../styles/forms.css'
 import { naiveTheme, themeOverrides } from '../theme'
 import { encode } from '@mapbox/polyline'
 import { db, schema, MISSING_GOALS_COLUMNS } from '../db'
@@ -94,8 +95,8 @@ for (let d = 120; d >= -10; d--) {
 			id: id++, sport_type: 'Run', name: 'Run', start_date_local: `${day(d)}T07:15:00`, start_date: `${day(d)}T05:15:00Z`,
 			distance: km * 1000, moving_time: T, average_speed: speed, average_heartrate: hr, max_heartrate: hr + 15,
 			total_elevation_gain: 60,
-			best_efforts: [{ name: '5 km', distance: 5000, elapsed_time: Math.round(5000 / (speed * 1.18)) }],
-			splits_metric: Array.from({ length: Math.floor(km) }, (_, i) => ({ split: i + 1, distance: 1000, moving_time: 300, elapsed_time: 300, average_speed: speed * (0.95 + rnd() * 0.1), elevation_difference: Math.round((rnd() - 0.5) * 20), average_heartrate: hr + Math.round((rnd() - 0.5) * 8), pace_zone: 0 })),
+			best_efforts: [{ name: '5 km', distance: 5000, elapsed_time: Math.round(5000 / (speed * 1.18)) }, ...(km > 10 ? [{ name: '10 km', distance: 10000, elapsed_time: Math.round(10000 / (speed * 1.13)) }] : [])],
+			splits_metric: Array.from({ length: Math.floor(km) }, (_, i) => ({ split: i + 1, distance: 1000, moving_time: Math.round((1000 / speed) * (1.06 - (i / km) * 0.1 + (rnd() - 0.5) * 0.05)), average_speed: speed, elevation_difference: Math.round((rnd() - 0.5) * 20), average_heartrate: hr + Math.round((rnd() - 0.5) * 8), pace_zone: 0 })),
 			map: { polyline: encode(loop(km, d, baseFor())) },
 			streams: {
 				time,
@@ -120,7 +121,8 @@ for (let d = 120; d >= -10; d--) {
 	}
 	if ([1, 3, 5].includes(dow)) {
 		const split = ['Push', 'Pull', 'Legs'][dow === 1 ? 0 : dow === 3 ? 1 : 2]
-		ws.push({ id: id++, date: day(d), name: `${split} day`, type: 'Gym', gymType: split, isCompleted: future ? 0 : 1, totalWeightLifted: future ? undefined : Math.round((split === 'Legs' ? 7200 : 5200) * (1 + (120 - d) * 0.001) * (0.93 + rnd() * 0.14)) })
+		ws.push({ id: id++, date: day(d), name: `${split} day`, type: 'Gym', gymType: split, isCompleted: future ? 0 : 1, totalWeightLifted: future ? undefined : Math.round((split === 'Legs' ? 7200 : 5200) * (1 + (120 - d) * 0.001) * (0.93 + rnd() * 0.14)),
+			exercises: future ? undefined : [{ name: { Push: 'Bench press', Pull: 'Barbell row', Legs: 'Hack squat' }[split], sets: 3, reps: '6-10', log: [{ kg: { Push: 70, Pull: 60, Legs: 95 }[split]! + Math.round((120 - d) / 24) * 2.5, reps: 6 + Math.round(rnd() * 3) }] }] })
 	}
 	if (dow === 0 && !future && rnd() > 0.5) {
 		const a = { id: id++, sport_type: 'Ride', name: 'Ride', start_date_local: `${day(d)}T09:00:00`, distance: 45000 + rnd() * 20000, moving_time: 6000, average_speed: 8, average_heartrate: 138, total_elevation_gain: 300 + rnd() * 400 }
@@ -129,14 +131,14 @@ for (let d = 120; d >= -10; d--) {
 	}
 }
 const weights = Array.from({ length: 70 }, (_, i) => 70 - i).filter(() => rnd() > 0.5).map(d => ({ id: d, date: day(d), weight: Math.round((82.5 - (70 - d) * 0.04 + (rnd() - 0.5) * 1.2) * 10) / 10 }))
-const races = [{ id: 1, name: 'Stockholm Half', date: format(addDays(now, 40), 'yyyy-MM-dd'), distance_km: 21.1, goal_time_secs: 6300, priority: 'A' }]
+const races = [{ id: 1, name: 'Stockholm Half', date: format(addDays(now, 40), 'yyyy-MM-dd'), distance_km: 21.1, goal_time_secs: Number(new URLSearchParams(location.search).get('goal') ?? 5100), priority: 'A' }]
 
 const d = db as any
 // A fresh array each time, as a real query gives: handing back the same one hides updates.
 d.getWorkouts = async () => [...ws]
 d.getDailyWeights = async () => weights
 d.addDailyWeight = async (w: any) => { const id = 10000 + weights.length; weights.push({ id, ...w }); return id }
-d.getRaceGoals = async () => races
+d.getRaceGoals = async () => [...races]
 d.getImportedActivities = async () => acts
 d.getImportedActivityById = async (i: number) => acts.find(a => a.id === i) ?? null
 d.getWorkoutById = async (i: number) => ws.find(w => w.id === i) ?? null
@@ -198,7 +200,9 @@ d.deletePlannedWorkoutsBetween = async (from: string, to: string) => {
 d.updateWorkout = async (w: any) => { const i = ws.findIndex(x => x.id === w.id); if (i >= 0) ws[i] = { ...ws[i], ...w }; return 1 }
 d.completeWorkout = async (w: any) => { const i = ws.findIndex(x => x.id === w.id); if (i >= 0) ws[i] = { ...ws[i], ...w }; return 1 }
 d.deleteWorkout = async (id: number) => { const i = ws.findIndex(x => x.id === id); if (i >= 0) ws.splice(i, 1); return 1 }
-d.getRaceGoals = async () => races
+d.getRaceGoals = async () => [...races]
+d.addRaceGoal = async (g: any) => { const id = 900 + races.length; races.push({ ...g, id }); return id }
+d.deleteRaceGoal = async (id: number) => { const i = races.findIndex((r: any) => r.id === id); if (i >= 0) races.splice(i, 1); return 1 }
 d.getExercises = async () => [
 	{ id: 1, name: 'Bench press', body_part: 'chest' }, { id: 2, name: 'Incline dumbbell press', body_part: 'chest' },
 	{ id: 3, name: 'Squat', body_part: 'legs' }, { id: 4, name: 'Romanian deadlift', body_part: 'legs' },
@@ -261,6 +265,8 @@ const meals: any[] = previewFlags.get('user') === 'new' ? [] : [
 	{ id: 3, date: day(0), meal: 'lunch', name: 'Chicken, rice and broccoli', kcal: 640, protein_g: 48, carbs_g: 78, fat_g: 12 },
 	{ id: 4, date: day(1), meal: 'dinner', name: 'Salmon pasta', kcal: 780, protein_g: 42, carbs_g: 85, fat_g: 26 },
 	{ id: 5, date: day(1), meal: 'snack', name: 'Greek yoghurt', kcal: 160, protein_g: 17, carbs_g: 6, fat_g: 8 },
+	...([['breakfast', 'Oats', 1, 80, 311], ['breakfast', 'Banana', 2, 120, 107], ['breakfast', 'Kvarg vanilla', 7, 250, 155], ['breakfast', 'Eggs', 6, 120, 172], ['lunch', 'Chicken breast', 4, 180, 216], ['lunch', 'Basmati rice, cooked', 5, 250, 325], ['dinner', 'Potatoes', 11, 300, 231]] as any[])
+		.flatMap(([meal, name, food_id, grams, kcal], i) => [2, 3, 4].map(n => ({ id: 40 + i * 3 + n, date: day(n), meal, name, food_id, grams, kcal, protein_g: null, carbs_g: null, fat_g: null }))),
 	// Five logged days last week, so the week review's diary bar has something to show.
 	...[8, 9, 10, 12, 13].map((n, i) => ({ id: 20 + i, date: day(n), meal: 'dinner', name: 'Logged day', kcal: 1750 + i * 40, protein_g: 140, carbs_g: 230, fat_g: 65 })),
 ]
@@ -277,6 +283,8 @@ const foodLib: any[] = previewFlags.get('user') === 'new' ? [] : [
 	{ id: 3, name: 'Milk 1.5%', kcal_per_100g: 47, protein_per_100g: 3.5, carbs_per_100g: 4.9, fat_per_100g: 1.5 },
 	{ id: 4, name: 'Chicken breast', kcal_per_100g: 120, protein_per_100g: 23, carbs_per_100g: 0, fat_per_100g: 2.6 },
 	{ id: 5, name: 'Basmati rice, cooked', kcal_per_100g: 130, protein_per_100g: 2.7, carbs_per_100g: 28, fat_per_100g: 0.3 },
+	...([['Eggs', 143, 12.6, 0.7, 9.5, 60, 'egg'], ['Kvarg vanilla', 62, 10, 4.5, 0.2], ['Salmon fillet', 206, 20, 0, 13.4], ['Rye bread', 240, 7, 42, 3, 40, 'slice'], ['Pasta, cooked', 158, 5.8, 31, 0.9], ['Potatoes', 77, 2, 17, 0.1], ['Broccoli', 34, 2.8, 4, 0.4], ['Apple', 52, 0.3, 14, 0.2, 150, 'apple'], ['Olive oil', 884, 0, 0, 100, 14, 'tablespoon'], ['Peanut butter', 610, 25, 13, 50, 15, 'spoon'], ['Dark chocolate', 580, 8, 35, 43, 10, 'square'], ['Whey protein', 390, 78, 7, 6, 30, 'scoop'], ['Orange juice', 45, 0.7, 10, 0.2]] as any[])
+		.map(([name, k, p, c, f, g, s], i) => ({ id: 6 + i, name, kcal_per_100g: k, protein_per_100g: p, carbs_per_100g: c, fat_per_100g: f, serving_g: g ?? null, serving_name: s ?? null })),
 ]
 const savedLib: any[] = previewFlags.get('user') === 'new' ? [] : [
 	{ id: 1, name: 'Oat porridge', items: [{ food_id: 1, grams: 80 }, { food_id: 3, grams: 250 }, { food_id: 2, grams: 120 }] },

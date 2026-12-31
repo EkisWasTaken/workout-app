@@ -17,7 +17,8 @@ export const MISSING_MEALS = 'MISSING_MEALS'
 /** Returned by completeWorkout when supabase_gym_log.sql hasn't been run yet. */
 export const LOG_SAVED_AS_NOTES = 2
 const MEAL_COLUMNS = 'id, date, meal, name, kcal, protein_g, carbs_g, fat_g, grams, food_id, saved_meal_id'
-const FOOD_COLUMNS = 'id, name, kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, serving_g, serving_name'
+/** Everything, so the library still loads before the category column has been added. */
+const FOOD_COLUMNS = '*'
 /** Every food-diary table shares one migration, so any missing one means the same fix. */
 const mealsError = (error: { code?: string } | null) => (isMissingTable(error) || isMissingColumn(error) ? new Error(MISSING_MEALS) : error)
 
@@ -825,11 +826,17 @@ export const db = {
     return (data ?? []) as FoodItem[]
   },
 
+  /** Without the category column the food is still saved, and comes back with no category. */
   saveFood: async (food: FoodItemPayload, id?: number): Promise<FoodItem> => {
-    const q = id
-      ? supabase.from('food_items').update(food).eq('id', id)
-      : supabase.from('food_items').insert([{ ...food, user_id: currentUserId() }])
-    const { data, error } = await q.select(FOOD_COLUMNS).single()
+    const send = (row: FoodItemPayload) => (id
+      ? supabase.from('food_items').update(row).eq('id', id)
+      : supabase.from('food_items').insert([{ ...row, user_id: currentUserId() }])).select(FOOD_COLUMNS).single()
+    let { data, error } = await send(food)
+    // PGRST204 is the API not knowing a column it was sent; 42703 is Postgres saying the same.
+    if (error && 'category' in food && (error.code === 'PGRST204' || isMissingColumn(error)) && /category/.test(error.message)) {
+      const { category: _category, ...rest } = food
+      ;({ data, error } = await send(rest))
+    }
     if (error) throw mealsError(error)
     return data as FoodItem
   },

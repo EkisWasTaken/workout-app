@@ -1,212 +1,51 @@
-/* src/styles/app.css — Trainlog design tokens and global surfaces
+/* src/styles/app.css — Trainlog's shared shapes, type and global surfaces
  *
- * The design is "Linen": warm neutrals, soft corners, flat panels, generous
- * spacing and quiet headings. It exists in two grounds — a warm charcoal and a
- * warm paper — and the only difference between them is the block of colour
- * tokens below. Everything else in the app is written against those tokens, so
- * the whole light theme costs one `[data-theme='light']` block and nothing
- * else in the codebase knows which one is active.
+ * The colours are in themes.css, one block per theme; everything in the app is
+ * written against those tokens and nothing else knows which theme is on.
  *
  * Colour roles, and why they're separate:
  *
- *   primary     interactive things and neutral data lines (links, active nav,
- *               the fitness line). Warm amber, away from the verdict hues.
- *   primary-fill the *filled* shade. White text is AA on it and is not on
- *               --primary-color, which is tuned for text on a surface.
- *   success /   the progress verdicts. Green and amber are reserved for "better"
- *   warning     and "worse" — nothing decorative uses them.
- *   sport       one hue per sport, all chosen away from green/amber/red so a
- *               running chart can't be mistaken for a verdict.
+ *   primary     interactive things, the race and the goal: the brand's amber.
+ *   primary-fill the *filled* shade; text on it is --on-primary.
+ *   success /   the progress verdicts. Reserved for "better" and "worse" —
+ *   warning     nothing decorative uses them.
+ *   sport       one hue per sport, the same on every chart and label.
  *
- * Every text colour here clears WCAG AA on --surface-color, in both grounds.
+ * Every text colour clears WCAG AA on --surface-color in all three themes.
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap');
 
 :root {
-  /* ── Dark: warm charcoal ────────────────────────────────────────────────── */
-
-  /* Surfaces */
-  --background-color: #0b0a09;
-  --surface-color: #181613;
-  --card-background-color: #181613;
-  --surface-2: #221f1b;
-  --surface-hover: #2d2925;
-  --surface-elevated: #24211e;
-
-  /* Sidebar — its own tokens, though the Linen shell leaves it unfilled. */
-  --sidebar-bg-top: #110f0e;
-  --sidebar-bg-bottom: #0b0a09;
-
-  /* Borders. Deliberately close to the surfaces: panels are flat here, so a
-     line is a hint that two things are different, not a frame around one. */
-  --border-color: #2c2824;
-  --border-strong: #514a43;
-  --border-subtle: rgba(255, 255, 255, 0.05);
-  /* The one edge every card gets: enough to say "this is an object", too
-     quiet to read as a frame. */
-  --card-edge: rgba(255, 255, 255, 0.06);
-
-  /* Text */
-  --text-color: #f3f2f2;
-  --text-secondary: #b9b5b1;
-  --text-muted: #8e8880;
-  --color-text-light: #ffffff;
-
-  /* Brand / interactive */
-  --primary-color: #f3a268;          /* text, lines, focus rings */
-  --primary-fill: #be5409;           /* filled buttons — white text is AA on this */
-  --primary-fill-hover: #e0640b;
-  --on-primary: #ffffff;
-  --accent-color: var(--primary-color);
-  --primary-soft: rgba(243, 162, 104, 0.13);
-  --primary-strong: #e0640b;
-  --glow-color: rgba(243, 162, 104, 0.3);
-
-  /* Verdicts and states */
-  --success-color: #4ade80;
-  --success-soft: rgba(74, 222, 128, 0.12);
-  --warning-color: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.12);
-  --danger-color: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
-
-  /* Sports. Each hue also gets a --*-soft tint for badges and chip fills, so a
-     sport reads the same whether it's a chart series or a label. Muted here:
-     a warm ground can't carry the neon versions without them screaming. */
-  --color-running-primary: #62b2da;
-  --color-running-primary-rgb: 98, 178, 218;
-  --color-running-soft: rgba(98, 178, 218, 0.14);
-  --color-gym-primary: #da6294;
-  --color-gym-primary-rgb: 218, 98, 148;
-  --color-gym-soft: rgba(218, 98, 148, 0.14);
-  --color-bike-primary: #daa862;
-  --color-bike-primary-rgb: 218, 168, 98;
-  --color-bike-soft: rgba(218, 168, 98, 0.14);
-  --color-rest-primary: #837667;
-  --color-rest-primary-rgb: 131, 118, 103;
-  --color-rest-soft: rgba(131, 118, 103, 0.16);
-  --color-other-primary: #a89f94;
-  --color-other-primary-rgb: 168, 159, 148;
-  --color-other-soft: rgba(168, 159, 148, 0.14);
-
-  /* Personal records — gold, deliberately distinct from the amber warning hue. */
-  --pr-gold: #f0b429;
-
-  /* Sensor streams */
-  --color-heartrate: #fb7185;
-  --color-cadence: #c4b5fd;
-  --color-elevation: #8ba1c0;
-
   /* Shape — soft corners throughout. */
-  --radius-sm: 10px;
-  --radius: 16px;
+  --radius-sm: 12px;
+  --radius: 20px;
   --radius-lg: 26px;
   /* Panels are flat: they separate by fill, not by a frame or a drop shadow.
-     --shadow-pop is still real, because a modal genuinely floats. */
+     --shadow-pop (themes.css) is still real, because a modal genuinely floats. */
   --shadow-card: none;
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45);
 
-  /* Type
-   * Source Sans for reading, Sora for headings and every number that matters.
-   * --font-mono is the numeric face (tabular figures), not a code font — nothing
-   * in the app shows code to users. --font-serif is kept as an alias so older
-   * rules still resolve. */
-  --font-family: 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Sora', 'Source Sans 3', system-ui, sans-serif;
-  --font-mono: 'Sora', 'Source Sans 3', system-ui, sans-serif;
+  /* Type: one family. Archivo has a width axis, so titles and big numbers are
+     set wide and heavy, like the numbers on a race bib, and reading text is not.
+     --font-mono is the numeric face (tabular figures), not a code font. */
+  --font-family: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: var(--font-family);
+  --font-mono: var(--font-family);
   --font-serif: var(--font-display);
+  --accent-color: var(--primary-color);
+  --color-text-light: #ffffff;
 
-  /* Layout */
-  --sidebar-width: 220px;
-  --sidebar-collapsed-width: 68px;
-  --nav-icon-size: 20px;
-  --topbar-height: 56px;
-
-  /* Bottom nav: the bar is nav-height tall plus the phone's home-indicator inset.
-     Anything that must clear it should offset by --mobile-nav-total. */
-  --mobile-nav-height: 62px;
-  --mobile-nav-total: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+  /* Layout: the dock floats this far up from the bottom, phone home bar included. */
+  --dock-total: calc(92px + env(safe-area-inset-bottom, 0px));
 
   /* Stacking order. Keep every z-index in the app on this scale — chrome must
      stay below overlays, and nothing may sit in a stacking context that traps them. */
-  --z-chrome: 200;   /* sidebar, bottom nav */
+  --z-chrome: 200;   /* the dock */
   --z-modal: 900;    /* CustomModal overlay */
   --z-pin-gate: 1200;
 
-  color-scheme: dark;
   color: var(--text-color);
   background-color: var(--background-color);
-}
-
-/* ── Light: warm paper ──────────────────────────────────────────────────────
- *
- * Only the values that are *defined in terms of the ground* change. The light
- * ramp is not the dark one reversed: an inset recesses into paper where it
- * lifts off charcoal, and every colour used as text has to come a long way
- * down, because a hue that reads beautifully at 62% lightness on near-black is
- * unreadable on white.
- */
-html[data-theme='light'] {
-  --background-color: #f2efea;
-  --surface-color: #ffffff;
-  --card-background-color: #ffffff;
-  --surface-2: #f1eee9;
-  --surface-hover: #e9e4dd;
-  --surface-elevated: #ffffff;
-
-  --sidebar-bg-top: #fdfdfc;
-  --sidebar-bg-bottom: #f5f3f0;
-
-  --border-color: #eae4dc;
-  --border-strong: #c5b7a6;
-  --border-subtle: rgba(41, 39, 36, 0.09);
-  --card-edge: rgba(41, 39, 36, 0.08);
-
-  --text-color: #292724;
-  --text-secondary: #655d53;
-  --text-muted: #827564;
-
-  --primary-color: #c15b1f;
-  --primary-fill: #bf5518;
-  --primary-fill-hover: #de631b;
-  --primary-soft: rgba(193, 91, 31, 0.13);
-  --primary-strong: #de631b;
-  --glow-color: rgba(193, 91, 31, 0.3);
-
-  /* The dark theme's greens and ambers are tuned for a black ground; on paper
-     #4ade80 is a 1.8:1 smear. */
-  --success-color: #15803d;
-  --success-soft: rgba(21, 128, 61, 0.12);
-  --warning-color: #a16207;
-  --warning-soft: rgba(161, 98, 7, 0.12);
-  --danger-color: #b91c1c;
-  --danger-soft: rgba(185, 28, 28, 0.12);
-  --pr-gold: #8a6108;
-
-  --color-running-primary: #31749b;
-  --color-running-primary-rgb: 49, 116, 155;
-  --color-running-soft: rgba(49, 116, 155, 0.14);
-  --color-gym-primary: #9b3162;
-  --color-gym-primary-rgb: 155, 49, 98;
-  --color-gym-soft: rgba(155, 49, 98, 0.14);
-  --color-bike-primary: #9b5f31;
-  --color-bike-primary-rgb: 155, 95, 49;
-  --color-bike-soft: rgba(155, 95, 49, 0.14);
-  --color-rest-primary: #817565;
-  --color-rest-primary-rgb: 129, 117, 101;
-  --color-rest-soft: rgba(129, 117, 101, 0.16);
-  --color-other-primary: #6b6257;
-  --color-other-primary-rgb: 107, 98, 87;
-  --color-other-soft: rgba(107, 98, 87, 0.14);
-
-  --color-heartrate: #be123c;
-  --color-cadence: #6d28d9;
-  --color-elevation: #4a6584;
-
-  --shadow-pop: 0 12px 32px rgba(41, 39, 36, 0.16);
-
-  color-scheme: light;
 }
 
 body {
@@ -264,19 +103,15 @@ body {
   border-radius: 8px;
   border: 2px solid var(--background-color);
 }
-::-webkit-scrollbar-thumb:hover { background: #46505e; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
-/* Headings.
- *
- * Quiet on purpose: this app is mostly numbers, and a wall of tight bold titles
- * competes with them. Section headings sit back in the secondary text colour
- * and let the data be the loudest thing on the page. The page title is the one
- * exception — it still has to say where you are. */
+/* Headings: one step down from the page title, set a touch wide. */
 h1, h2, h3, h4 {
-  color: var(--text-secondary);
+  color: var(--text-color);
   font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 700;
+  font-stretch: 106%;
+  letter-spacing: -0.02em;
   margin: 0;
 }
 
@@ -290,15 +125,11 @@ a { color: var(--primary-color); text-decoration: none; }
 .page-title {
   color: var(--text-color);
   font-family: var(--font-display);
-  font-size: 1.4rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-}
-
-/* One step down on phones, so a long title can't wrap the header. */
-@media (max-width: 768px) {
-  .page-title { font-size: 1.22rem; }
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+  font-weight: 800;
+  font-stretch: 114%;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
 }
 
 /* ── Page shell ─────────────────────────────────────────────────────────────
@@ -315,7 +146,7 @@ a { color: var(--primary-color); text-decoration: none; }
 }
 .page--narrow { max-width: 880px; }
 @media (max-width: 768px) {
-  .page { padding: 16px 16px 32px; }
+  .page { padding: 12px 16px 32px; }
 }
 
 /* Title on the left, the page's actions on the right. */
@@ -354,41 +185,51 @@ a { color: var(--primary-color); text-decoration: none; }
 }
 .page-back:hover { color: var(--text-color); }
 
-/* Section tabs under a page title. One look everywhere they appear. */
+/* Section tabs under a page title. One look everywhere they appear; the pill
+   slides to the active tab where a page provides one (.tab-pill). */
 .tabbar {
+  position: relative;
   display: flex;
-  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
   margin-bottom: 18px;
-  border-bottom: 1px solid var(--border-color);
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
   overflow-x: auto;
   scrollbar-width: none;
 }
 .tabbar button {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: -1px;
-  padding: 9px 14px;
+  padding: 9px 17px;
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--text-muted);
+  border-radius: 999px;
+  color: var(--text-secondary);
   font-family: inherit;
   font-size: 0.9rem;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
+  transition: color 0.15s;
 }
-.tabbar button:hover { color: var(--text-secondary); }
-.tabbar button.active { color: var(--text-color); font-weight: 600; border-bottom-color: var(--primary-color); }
-.tabbar button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; border-radius: 4px; }
+.tabbar button:hover { color: var(--text-color); }
+.tabbar button.active { color: var(--background-color); }
+.tabbar:not(:has(.tab-pill)) button.active { background: var(--text-color); }
+.tabbar button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+.tab-pill { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 999px; background: var(--text-color); transition: transform 0.45s cubic-bezier(0.2, 1.2, 0.35, 1), width 0.45s cubic-bezier(0.2, 1.2, 0.35, 1); }
 .tab-count {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-weight: 600;
+  color: inherit;
+  opacity: 0.75;
 }
 
 /* Reusable card surface.
@@ -471,6 +312,17 @@ a { color: var(--primary-color); text-decoration: none; }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.18s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* Fingers need more room than a mouse: small buttons grow, and text links get a
+   larger invisible target so nothing around them moves. */
+@media (max-width: 768px) {
+  .n-button.n-button--small-type, .n-button.n-button--tiny-type { height: 36px; }
+  .text-link, .page-back, .stat-link-btn, .fc-link, .ts-name { position: relative; }
+  .text-link::after, .page-back::after, .stat-link-btn::after, .fc-link::after, .ts-name::after { content: ''; position: absolute; inset: -11px -8px; }
+  .wc-name, .entry-name { padding-block: 8px; margin-block: -8px; }
+  .pv-chip, .stream-toggle { min-height: 36px; }
+  .stream-toggle input, .pv-options input[type='checkbox'] { width: 18px; height: 18px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

@@ -77,6 +77,11 @@ describe('sessionPlan', () => {
 		expect(p.cues).toHaveLength(2)
 	})
 
+	it('reads a plan typed by hand, with commas or full stops', () => {
+		const want = { warmup: '2 km', main: { reps: 5, work: '1200 m', recovery: '90 s jog' }, cooldown: '2 km', cues: [] }
+		expect(sessionPlan('Warm-up 2 km, 5 x 1200 m with 90 s jog, cool-down 2 km')).toMatchObject(want)
+		expect(sessionPlan('Warm-up 2 km. 5 x 1200 m with 90 s jog. Cool-down 2 km.')).toMatchObject(want)
+	})
 	it('reads a race warm-up with no main set', () => {
 		const p = sessionPlan('Race. Goal under 45:00: open at 4:30/km, push from 7 km. Warm up 2 km easy with strides, cool down 1 km.')
 		expect(p.warmup).toBe('2 km easy with strides')

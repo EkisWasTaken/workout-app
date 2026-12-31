@@ -29,180 +29,66 @@
 
 			<template v-else-if="workout">
 
-				<!-- Workout title -->
-				<div class="detail-title-row">
-					<div class="detail-title-line">
-						<h1 class="page-title detail-title">{{ workout.name }}</h1>
-						<span class="type-chip" :style="{ color: sportCol, background: sportColSoft }">{{ SPORT_LABELS[sport] }}</span>
-					</div>
-					<span class="detail-date">{{ formatDate(workout.date) }}</span>
-				</div>
+				<!-- What it was, in its sport's colour. -->
+				<header class="hero" :style="{ background: sportCol }">
+					<h1>{{ workout.name }}</h1>
+					<p>{{ SPORT_LABELS[sport] }}, {{ formatDate(workout.date) }}</p>
+					<dl v-if="heroStats.length">
+						<div v-for="h in heroStats" :key="h.label"><dt>{{ h.label }}</dt><dd>{{ h.value }}<small>{{ h.unit }}</small></dd></div>
+					</dl>
+				</header>
 
-				<!-- Route -->
-				<RouteMap v-if="routePolyline" :polyline="routePolyline" :color="sportCol" />
-
-				<!-- Key stats -->
-				<div v-if="stravaActivity" class="stats-row">
-					<div class="stat-item">
-						<span class="stat-label">Distance</span>
-						<span class="stat-value mono">{{ (stravaActivity.distance / 1000).toFixed(2) }}<span class="stat-unit"> km</span></span>
-					</div>
-					<div class="stat-divider"></div>
-					<div class="stat-item">
-						<span class="stat-label">Moving time</span>
-						<span class="stat-value mono">{{ formatDuration(stravaActivity.moving_time) }}</span>
-					</div>
-					<div class="stat-divider"></div>
-					<div class="stat-item">
-						<span class="stat-label">{{ isBike ? 'Avg speed' : 'Avg pace' }}</span>
-						<span class="stat-value mono">{{ isBike
-							? calculateSpeed(stravaActivity.moving_time, stravaActivity.distance)
-							: calculatePace(stravaActivity.moving_time, stravaActivity.distance) }}</span>
-					</div>
-				</div>
-
-				<!-- Non-strava completion stats -->
-				<div v-else-if="workout.isCompleted" class="stats-row">
-					<div class="stat-item" v-if="workout.actualDuration">
-						<span class="stat-label">Duration</span>
-						<span class="stat-value mono">{{ workout.actualDuration }}<span class="stat-unit"> min</span></span>
-					</div>
-					<div class="stat-divider" v-if="workout.actualDuration && workout.totalWeightLifted"></div>
-					<div class="stat-item" v-if="workout.totalWeightLifted">
-						<span class="stat-label">Load</span>
-						<span class="stat-value mono">{{ (workout.totalWeightLifted / 1000).toFixed(1) }}<span class="stat-unit"> t</span></span>
-					</div>
-					<div class="stat-divider" v-if="workout.rpe"></div>
-					<div class="stat-item" v-if="workout.rpe">
-						<span class="stat-label" title="Rate of perceived exertion: how hard it felt, 1 to 10">Effort</span>
-						<span class="stat-value mono">{{ workout.rpe }}<span class="stat-unit"> /10</span></span>
-					</div>
-				</div>
-
-				<!-- Secondary stats -->
-				<div v-if="stravaActivity" class="secondary-stats">
-					<div v-if="avgHr" class="sec-stat">
-						<span class="sec-label">Heart rate</span>
-						<span class="sec-value mono">{{ avgHr }} <span class="sec-unit">bpm avg</span></span>
-						<span v-if="maxHr" class="sec-sub mono">max {{ maxHr }}</span>
-					</div>
-					<div v-if="gapPace" class="sec-stat">
-						<span class="sec-label" title="Your pace adjusted for hills: what it would have been on flat ground">Flat-equivalent pace</span>
-						<span class="sec-value mono">{{ gapPace }} <span class="sec-unit">/km</span></span>
-					</div>
-					<div v-if="avgCadence" class="sec-stat">
-						<span class="sec-label">Avg cadence</span>
-						<span class="sec-value mono">{{ avgCadence }} <span class="sec-unit">{{ isBike ? 'rpm' : 'spm' }}</span></span>
-					</div>
-					<div v-if="estPower" class="sec-stat">
-						<span class="sec-label">Est. power</span>
-						<span class="sec-value mono">{{ estPower }} <span class="sec-unit">W</span></span>
-					</div>
-					<div v-if="stravaActivity.calories" class="sec-stat">
-						<span class="sec-label">Calories</span>
-						<span class="sec-value mono">{{ Math.round(stravaActivity.calories) }} <span class="sec-unit">kcal</span></span>
-					</div>
-					<div v-if="stravaActivity.total_elevation_gain" class="sec-stat">
-						<span class="sec-label">Elevation</span>
-						<span class="sec-value mono">{{ Math.round(stravaActivity.total_elevation_gain) }} <span class="sec-unit">m</span></span>
-					</div>
-				</div>
-
-				<!-- Effort & zones (from raw HR stream) -->
-				<div v-if="effortScore || zoneTimes" class="effort-section">
-					<div v-if="effortScore" class="effort-card">
-						<span class="sec-label">Training load</span>
-						<span class="effort-value mono">{{ effortScore }}</span>
-						<span class="effort-note">duration × heart-rate intensity</span>
-					</div>
-					<div v-if="vo2maxEstimate" class="effort-card">
-						<span class="sec-label">VO₂max estimate</span>
-						<span class="effort-value mono">{{ vo2maxEstimate }}</span>
-						<span class="effort-note">ml/kg/min · a single run is a rough read</span>
-					</div>
-					<div v-if="zoneTimes" class="zone-bar-card">
-						<span class="sec-label">Time in zones</span>
-						<div class="zone-bar">
-							<div v-for="(z, i) in zoneSegments" :key="i" class="zone-seg"
-								:style="{ width: z.pct + '%', background: z.color }"
-								:title="`${z.name}: ${z.mins} min (${z.pct}%)`"></div>
-						</div>
-						<div class="zone-legend">
-							<span v-for="(z, i) in zoneSegments.filter(s => s.pct > 0)" :key="i" class="zone-legend-item">
-								<i :style="{ background: z.color }"></i>{{ z.name }} · {{ z.pct }}% ({{ z.mins }} min)
-							</span>
-						</div>
-					</div>
-				</div>
-
-				<!-- HR / pace graph from raw streams -->
-				<div v-if="hasStreamChart" class="stream-section">
-					<div class="stream-title-row">
-						<h2 class="splits-title">{{ isBike ? 'Speed' : 'Pace' }} &amp; heart rate</h2>
-						<label v-if="stravaActivity?.streams?.cadence" class="stream-toggle">
-							<input v-model="showCadence" type="checkbox" /> Show cadence
-						</label>
-					</div>
-					<div class="stream-chart-card"><StreamTracks :time="stravaActivity.streams.time" :tracks="streamTracks" /></div>
-					<p v-if="hrCoverageNote" class="stream-note">{{ hrCoverageNote }}</p>
-				</div>
-
-				<!-- Best efforts -->
-				<div v-if="bestEfforts.length" class="best-efforts-section">
-					<h2 class="splits-title">Best efforts</h2>
-					<div class="be-grid">
-						<div v-for="be in bestEfforts" :key="be.name" class="be-card">
-							<span class="be-name">{{ be.name }}
-								<span v-if="prNames.has(be.name)" class="pr-chip">PR</span>
-							</span>
-							<span class="be-time mono">{{ fmtSecs(be.elapsed_time) }}</span>
-							<span class="be-pace mono">{{ effortPace(be) }}</span>
-						</div>
-					</div>
-				</div>
-
-				<div v-if="sport === 'gym'" class="gym-block">
-					<h2 class="splits-title">Exercises</h2>
-					<GymExerciseList :workout="workout" :history="history" />
-					<router-link class="gym-log-link" :to="{ path: '/schedule', query: { open: 'log', id: workout.id } }">
-						Log sets
-					</router-link>
-				</div>
-
-				<!-- Notes -->
-				<div v-if="workout.notes" class="notes-block">
-					<span class="notes-label">{{ workout.isCompleted ? 'Notes' : 'Session plan' }}</span>
+				<!-- Plan -->
+				<section v-if="workout.notes || !workout.isCompleted" class="card wd">
+					<h2>{{ workout.isCompleted ? 'Notes' : 'The plan' }}</h2>
 					<SessionPlan :workout="workout" :gym="sport === 'gym'" :style="{ '--tag-color': sportCol }" :pace="planPace?.value" />
+				</section>
+
+				<section v-if="splitColumns.length" class="card wd">
+					<h2>Every kilometre</h2>
+					<SplitColumns :splits="splitColumns" :color="sportCol" :unit="isBike ? 'km/h' : '/km'" :average="averageSpeed" />
+				</section>
+
+				<section v-if="hasStreamChart" class="card wd">
+					<div class="wd-top">
+						<h2>From start to finish</h2>
+						<label v-if="stravaActivity?.streams?.cadence"><input v-model="showCadence" type="checkbox" />Cadence</label>
+					</div>
+					<StreamTracks :time="stravaActivity.streams.time" :tracks="streamTracks" />
+					<p v-if="hrCoverageNote" class="wd-note">{{ hrCoverageNote }}</p>
+				</section>
+
+				<div class="board wd-board">
+					<section v-if="zoneTimes" class="card wd">
+						<h2>How hard it was</h2>
+						<p class="wd-note">{{ hardLine }}</p>
+						<ol class="zones">
+							<li v-for="z in zoneSegments" :key="z.name"><span>{{ z.name }}</span><div><i :style="{ width: `${(z.pct / topZone) * 100}%`, background: z.color }" /></div><b>{{ z.mins }}<small>min</small></b></li>
+						</ol>
+					</section>
+
+					<section v-if="facts.length" class="card wd">
+						<h2>The numbers</h2>
+						<dl class="facts"><div v-for="f in facts" :key="f.label" :title="f.why"><dt>{{ f.label }}</dt><dd>{{ f.value }}<small>{{ f.unit }}</small></dd></div></dl>
+					</section>
+
+					<section v-if="bestEfforts.length" class="card wd">
+						<h2>Best efforts</h2>
+						<ul class="efforts">
+							<li v-for="be in bestEfforts" :key="be.name" :class="{ pr: prNames.has(be.name) }"><span>{{ be.name }}<em v-if="prNames.has(be.name)">Your fastest ever</em></span><small>{{ effortPace(be) }}</small><b>{{ fmtSecs(be.elapsed_time) }}</b></li>
+						</ul>
+					</section>
+
+					<section v-if="routePolyline" class="card wd wd-map"><RouteMap :polyline="routePolyline" :color="sportCol" /></section>
 				</div>
 
-				<!-- Splits -->
-				<div v-if="stravaActivity?.splits_metric?.length" class="splits-section">
-					<h2 class="splits-title">Splits</h2>
-					<div class="splits-table" :class="{ 'has-gap': showSplitGap }">
-						<div class="split-head">
-							<span>KM</span>
-							<span>{{ isBike ? 'Speed' : 'Pace' }}</span>
-							<span v-if="showSplitGap" title="Pace adjusted for hills">Flat</span>
-							<span>Elev</span>
-							<span>HR</span>
-						</div>
-						<div v-for="(split, i) in stravaActivity.splits_metric" :key="i" class="split-row">
-							<span class="mono">{{ split.split }}</span>
-							<span class="split-pace-cell">
-								<span class="mono">{{ formatPaceOrSpeedFromSpeed(split.average_speed) }}</span>
-								<div class="pace-bar-track">
-									<div class="pace-bar-fill" :style="{
-										width: paceBarWidth(split) + '%',
-										background: sportCol
-									}"></div>
-								</div>
-							</span>
-							<span v-if="showSplitGap" class="mono gap-cell">{{ splitGap(i) }}</span>
-							<span class="mono">{{ split.elevation_difference >= 0 ? '+' : '' }}{{ split.elevation_difference.toFixed(0) }}</span>
-							<span class="mono">{{ splitHr(i) ?? '—' }}</span>
-						</div>
+				<section v-if="sport === 'gym'" class="card wd">
+					<div class="wd-top">
+						<h2>Exercises</h2>
+						<router-link class="action-button" :to="{ path: '/schedule', query: { open: 'log', id: workout.id } }">Log sets</router-link>
 					</div>
-				</div>
+					<GymExerciseList :workout="workout" :history="history" />
+				</section>
 
 			</template>
 
@@ -223,7 +109,7 @@ import { ArrowBackOutline } from '@vicons/ionicons5'
 import { format, parseISO } from 'date-fns'
 import { db } from '@/db'
 import { activityApi } from '@/activities'
-import { cssColor, getSportColor, SPORT_LABELS } from '@/utils/workouts'
+import { cssColor, getSportColor, RPE_WORDS, SPORT_LABELS } from '@/utils/workouts'
 import { buildActivityIndex, effectiveWorkoutType, resolveActivity, toActivityId } from '@/utils/workoutSport'
 import RouteMap from '@/components/RouteMap.vue'
 import GymExerciseList from '@/components/gym/GymExerciseList.vue'
@@ -231,6 +117,7 @@ import SessionPlan from '@/components/SessionPlan.vue'
 import { sessionPace } from '@/utils/paceAdvice'
 import { currentVdot, hydrateFitness } from '@/fitness'
 import Skeleton from '@/components/Skeleton.vue'
+import SplitColumns, { type Split } from '@/components/charts/SplitColumns.vue'
 import StreamTracks, { type StreamTrack } from '@/components/charts/StreamTracks.vue'
 import { settings, targetForDate, easyHrCap } from '@/settings'
 import { PULSE_ZONES, getHRSettings, timeInZones, relativeEffort, fmtSecs, gradeAdjustedPace, estimateVO2max, estimateBikePower, repairedHrStream, activityAvgHR, activityMaxHR, splitHeartrates } from '@/utils/analysis'
@@ -270,59 +157,19 @@ const isBike = computed(() => sport.value === 'bike')
 const isRun = computed(() => sport.value === 'running')
 
 const handleBack = () => router.go(-1)
-const formatDate = (d: string) => format(parseISO(d), 'EEEE, d MMMM yyyy')
+const formatDate = (d: string) => format(parseISO(d), 'EEEE d MMMM yyyy')
 
 const sportCol = computed(() => workout.value ? getSportColor(sport.value) : cssColor('--color-other-primary', '#94a3b8'))
-const sportColSoft = computed(() => {
-	const c = sportCol.value
-	return c.startsWith('#')
-		? c + '22'
-		: 'rgba(159,168,184,0.13)'
-})
 
 const routePolyline = computed(() => stravaActivity.value?.map?.polyline || null)
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-const formatDuration = (s: number) => {
-	const h = Math.floor(s / 3600)
-	const m = Math.floor((s % 3600) / 60)
-	const sec = s % 60
-	return h > 0 ? `${h}h ${m}m` : `${m}m ${sec}s`
-}
 
-const calculatePace = (time: number, dist: number) => {
-	if (!dist) return '—'
-	const p = time / (dist / 1000)
-	return `${Math.floor(p / 60)}:${String(Math.floor(p % 60)).padStart(2, '0')} /km`
-}
-
-const calculateSpeed = (time: number, dist: number) => {
-	if (!time) return '—'
-	return `${((dist / 1000) / (time / 3600)).toFixed(1)} km/h`
-}
-
-const formatPaceOrSpeedFromSpeed = (spd: number) => {
-	if (!spd) return '—'
-	if (isBike.value) return `${(spd * 3.6).toFixed(1)} km/h`
-	const s = 1000 / spd
-	return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')} /km`
-}
-
-/**
- * Split bars scaled within this activity: the fastest split is full, the slowest
- * a quarter. A fixed 2:50–10:00/km scale drew every split of a normal run at
- * almost the same length, so the bars couldn't show which kilometres were quick.
- */
-const splitSpeedRange = computed(() => {
-	const v = (stravaActivity.value?.splits_metric ?? []).map((sp: any) => sp.average_speed).filter((x: number) => x > 0)
-	return v.length ? [Math.min(...v), Math.max(...v)] : [0, 0]
+/** A speed in m/s the way this sport says it, without the unit. */
+const speedText = (v: number) => (isBike.value ? (v * 3.6).toFixed(1) : fmtSecs(Math.round(1000 / v)))
+const averageSpeed = computed(() => {
+	const a = stravaActivity.value
+	return a?.moving_time && a.distance ? speedText(a.distance / a.moving_time) : ''
 })
-const paceBarWidth = (split: any) => {
-	if (!split.average_speed) return 0
-	const [lo, hi] = splitSpeedRange.value
-	if (hi - lo < 1e-6) return 100
-	return 25 + ((split.average_speed - lo) / (hi - lo)) * 75
-}
 
 // ─── Premium analysis (imported activities carry raw streams) ────────────────
 /**
@@ -359,7 +206,7 @@ const maxHr = computed(() => (stravaActivity.value ? activityMaxHR(stravaActivit
 const hrCoverageNote = computed(() => {
 	const s = hrSummary.value
 	if (!s || s.coverage >= 0.95) return null
-	return `The monitor recorded a heart rate for ${Math.round(s.coverage * 100)}% of this session — the gaps are breaks in the recording, not in the effort.`
+	return `The monitor recorded a heart rate for ${Math.round(s.coverage * 100)}% of this session. The gaps are breaks in the recording, not in the effort.`
 })
 
 const zoneTimes = computed(() => {
@@ -396,7 +243,6 @@ const gapPace = computed(() => {
 	if (raw !== null && Math.abs(secs - raw) < 1) return null
 	return `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`
 })
-const showSplitGap = computed(() => !!gapResult.value && gapResult.value.perKm.some(v => v !== null))
 
 /** Per-split HR from the repaired stream, falling back to what the file stored. */
 const splitHrs = computed<(number | null)[]>(() => {
@@ -406,13 +252,16 @@ const splitHrs = computed<(number | null)[]>(() => {
 	return splits.map((sp: any, i: number) =>
 		derived[i] ?? (sp.average_heartrate ? Math.round(sp.average_heartrate) : null))
 })
-const splitHr = (i: number) => splitHrs.value[i]
-const splitGap = (i: number) => {
-	const v = gapResult.value?.perKm[i]
-	if (!v) return '—'
-	const secs = 1000 / v
-	return `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`
-}
+const splitColumns = computed<Split[]>(() => (stravaActivity.value?.splits_metric ?? []).filter((sp: any) => sp.average_speed > 0).map((sp: any) => {
+	const i = stravaActivity.value.splits_metric.indexOf(sp), flat = gapResult.value?.perKm[i], up = Math.round(sp.elevation_difference ?? 0)
+	return {
+		km: sp.split, speed: sp.average_speed, value: speedText(sp.average_speed),
+		note: [
+			splitHrs.value[i] ? `heart rate ${splitHrs.value[i]}` : '', up ? `${Math.abs(up)} m ${up > 0 ? 'up' : 'down'}` : '',
+			flat && speedText(flat) !== speedText(sp.average_speed) ? `worth ${speedText(flat)} on the flat` : '',
+		].filter(Boolean).join(', '),
+	}
+}))
 
 const avgCadence = computed(() => {
 	const c = stravaActivity.value?.average_cadence
@@ -492,14 +341,14 @@ const streamTracks = computed<StreamTrack[]>(() => {
 		if (isBike.value) {
 			const kmh = smooth.map(v => (v === null ? null : v * 3.6))
 			const a = avg(kmh)
-			tracks.push({ key: 'speed', label: 'Speed · 30 s average', unit: 'km/h', color: sportCol.value, values: kmh, format: v => v.toFixed(1), summary: a ? `avg ${a.toFixed(1)} km/h` : undefined })
+			tracks.push({ key: 'speed', label: 'Speed', unit: 'km/h', color: sportCol.value, values: kmh, format: v => v.toFixed(1), summary: a ? a.toFixed(1) : '', note: 'on average' })
 		} else {
 			const pace = smooth.map(v => (v === null ? null : 1000 / v))
 			const avgSpeed = stravaActivity.value.average_speed
 			tracks.push({
-				key: 'pace', label: 'Pace · 30 s average', unit: '/km', color: sportCol.value, values: pace, reverse: true,
+				key: 'pace', label: 'Pace', unit: '/km', color: sportCol.value, values: pace, reverse: true,
 				format: v => fmtSecs(Math.round(v)),
-				summary: avgSpeed ? `avg ${fmtSecs(Math.round(1000 / avgSpeed))} /km` : undefined,
+				summary: avgSpeed ? fmtSecs(Math.round(1000 / avgSpeed)) : '', note: 'on average',
 			})
 		}
 	}
@@ -509,9 +358,9 @@ const streamTracks = computed<StreamTrack[]>(() => {
 		tracks.push({
 			key: 'hr', label: 'Heart rate', unit: 'bpm',
 			color: cssColor('--color-heartrate', '#fb7185'),
-			values: hr, area: true, connectGaps: true,
+			values: hr, connectGaps: true,
 			format: v => String(Math.round(v)),
-			summary: s ? `avg ${Math.round(s.avg)} · max ${Math.round(s.max)} bpm` : undefined,
+			summary: s ? String(Math.round(s.avg)) : '', note: s ? `on average, ${Math.round(s.max)} at most` : undefined,
 		})
 	}
 	// Elevation, but only when there's something to see — a flat loop would add
@@ -522,17 +371,59 @@ const streamTracks = computed<StreamTrack[]>(() => {
 			const gain = stravaActivity.value?.total_elevation_gain
 			tracks.push({
 				key: 'alt', label: 'Elevation', unit: 'm', color: cssColor('--color-elevation', '#8ba1c0'),
-				values: st.altitude, area: true, format: v => String(Math.round(v)),
-				summary: gain ? `+${Math.round(gain)} m gain` : undefined,
+				values: st.altitude, format: v => String(Math.round(v)),
+				summary: String(Math.round(gain || Math.max(...alt) - Math.min(...alt))), note: gain ? 'climbed' : 'from lowest to highest',
 			})
 		}
 	}
 	if (st.cadence && showCadence.value) {
 		const cad = st.cadence.map((c: number | null) => (c === null || c <= 0 ? null : c))
 		const a = avg(cad)
-		tracks.push({ key: 'cad', label: 'Cadence', unit: isBike.value ? 'rpm' : 'spm', color: cssColor('--color-cadence', '#c4b5fd'), values: smoothByTime(st.time, cad, 15), format: v => String(Math.round(v)), summary: a ? `avg ${Math.round(a)}` : undefined })
+		tracks.push({ key: 'cad', label: 'Cadence', unit: isBike.value ? 'rpm' : 'spm', color: cssColor('--color-cadence', '#c4b5fd'), values: smoothByTime(st.time, cad, 15), format: v => String(Math.round(v)), summary: a ? String(Math.round(a)) : '', note: 'on average' })
 	}
 	return tracks
+})
+
+// ─── what the page says first ────────────────────────────────────────────────
+interface Fact { label: string; value: string; unit: string; why?: string }
+const heroStats = computed<Fact[]>(() => {
+	const a = stravaActivity.value, w = workout.value
+	if (a) {
+		return [
+			...(a.distance ? [{ label: 'Distance', value: (a.distance / 1000).toFixed(2), unit: 'km' }] : []),
+			{ label: 'Time', value: fmtSecs(Math.round(a.moving_time)), unit: '' },
+			...(averageSpeed.value ? [{ label: isBike.value ? 'Speed' : 'Pace', value: averageSpeed.value, unit: isBike.value ? 'km/h' : '/km' }] : []),
+		]
+	}
+	if (!w) return []
+	const minutes = w.actualDuration || w.duration
+	return [
+		...(w.distance ? [{ label: 'Distance', value: String(w.distance), unit: 'km' }] : []),
+		...(minutes ? [{ label: 'Time', value: String(minutes), unit: 'min' }] : []),
+		...(w.totalWeightLifted ? [{ label: 'Lifted', value: (w.totalWeightLifted / 1000).toFixed(1), unit: 't' }] : []),
+		...(w.rpe ? [{ label: 'Felt', value: RPE_WORDS[w.rpe], unit: '' }] : []),
+	]
+})
+
+const facts = computed<Fact[]>(() => {
+	const a = stravaActivity.value
+	if (!a) return []
+	return [
+		{ label: 'Training load', value: effortScore.value ? String(effortScore.value) : '', unit: '', why: 'How long times how hard, from your heart rate' },
+		{ label: 'Heart rate', value: avgHr.value ? String(avgHr.value) : '', unit: maxHr.value ? `bpm, ${maxHr.value} at most` : 'bpm' },
+		{ label: 'Pace on the flat', value: gapPace.value ?? '', unit: '/km', why: 'What this pace would have been without the hills' },
+		{ label: 'Climbed', value: a.total_elevation_gain ? String(Math.round(a.total_elevation_gain)) : '', unit: 'm' },
+		{ label: 'Cadence', value: avgCadence.value ? String(avgCadence.value) : '', unit: isBike.value ? 'rpm' : 'steps a minute' },
+		{ label: 'Power, estimated', value: estPower.value ? String(estPower.value) : '', unit: 'W' },
+		{ label: 'Burned', value: a.calories ? String(Math.round(a.calories)) : '', unit: 'kcal' },
+		{ label: 'VO₂ max, estimated', value: vo2maxEstimate.value ? String(vo2maxEstimate.value) : '', unit: '', why: 'A single run is a rough read' },
+	].filter(f => f.value)
+})
+
+const topZone = computed(() => Math.max(1, ...zoneSegments.value.map(z => z.pct)))
+const hardLine = computed(() => {
+	const z = zoneSegments.value, easy = (z[0]?.pct ?? 0) + (z[1]?.pct ?? 0)
+	return `${easy}% easy, ${100 - easy}% harder than that.`
 })
 
 onMounted(async () => {
@@ -577,134 +468,51 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.detail-view { width: 100%; min-height: 100vh; }
+.detail-view { width: 100%; min-height: 100%; }
+.detail-inner { display: flex; flex-direction: column; gap: 18px; }
 
-/* Header */
-.detail-header { display: flex; align-items: center; gap: 12px; }
-.detail-title-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-.type-chip { font-size: 0.78rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; text-transform: capitalize; }
+.hero { padding: 30px 32px; border-radius: 28px; color: var(--background-color); }
+.hero h1 { margin: 0; color: inherit; font-size: clamp(2rem, 6vw, 3.4rem); font-weight: 800; font-stretch: 114%; letter-spacing: -0.05em; line-height: 1; overflow-wrap: anywhere; }
+.hero p { margin: 10px 0 0; font-weight: 600; }
+.hero dl { display: flex; flex-wrap: wrap; gap: 12px 44px; margin: 28px 0 0; }
+.hero dt { font-size: 0.92rem; font-weight: 600; }
+.hero dd { margin: 0; font-size: clamp(2.2rem, 7vw, 3.6rem); font-weight: 800; font-stretch: 112%; letter-spacing: -0.055em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.hero small { margin-left: 0.15em; font-size: 0.4em; font-weight: 650; font-stretch: 100%; letter-spacing: 0; }
 
-/* Title */
-.detail-title-row { margin-bottom: 20px; }
-.detail-title { margin: 0; }
-.detail-date { color: var(--text-muted); font-size: 0.85rem; }
+.wd { padding: 26px 28px; min-width: 0; }
+@media (max-width: 640px) { .wd { padding: 20px 18px; } .hero { padding: 24px 20px; border-radius: 24px; } .hero dl { gap: 10px 22px; } .hero dd { font-size: 1.85rem; } }
+.wd h2 { margin: 0 0 16px; font-size: 1.3rem; font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; }
+.wd-top { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.wd-top label { display: inline-flex; align-items: center; gap: 9px; min-height: 32px; font-weight: 600; cursor: pointer; }
+.wd-top input { width: 19px; height: 19px; accent-color: var(--primary-color); }
+.wd-note { margin: -10px 0 16px; line-height: 1.5; color: var(--text-secondary); }
+.st + .wd-note { margin: 16px 0 0; }
+.wd-board { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.wd-board:empty { display: none; }
+.wd-map { padding: 0; overflow: hidden; }
 
-/* Key stats */
-.stats-row {
-	display: flex; align-items: stretch;
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); margin-bottom: 12px; overflow: hidden;
-}
-.stat-item { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; }
-.stat-divider { width: 1px; background: var(--border-color); flex-shrink: 0; }
-.stat-label { font-size: 0.75rem; color: var(--text-muted);  }
-.stat-value { font-size: 1.6rem; font-weight: 700; line-height: 1; }
-.stat-unit { font-size: 0.85rem; font-weight: 400; color: var(--text-secondary); }
-
-/* Secondary stats */
-.secondary-stats {
-	display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;
-}
-.sec-stat {
-	flex: 1; min-width: 100px;
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); padding: 14px 16px;
-	display: flex; flex-direction: column; gap: 3px;
-}
-.sec-label { font-size: 0.72rem; color: var(--text-muted);  }
-.sec-value { font-size: 1.15rem; font-weight: 600; }
-.sec-unit { font-size: 0.78rem; font-weight: 400; color: var(--text-secondary); }
-.sec-sub { font-size: 0.72rem; color: var(--text-muted); }
-
-/* Effort & zones */
-.effort-section { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.effort-card {
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); padding: 14px 18px;
-	display: flex; flex-direction: column; gap: 3px; min-width: 130px;
-}
-.effort-value { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
-.effort-note { font-size: 0.7rem; color: var(--text-muted); }
-.zone-bar-card {
-	flex: 1; min-width: 240px;
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); padding: 14px 18px;
-	display: flex; flex-direction: column; gap: 10px;
-}
-.zone-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--surface-2); }
-.zone-seg { height: 100%; min-width: 0; }
-.zone-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.72rem; color: var(--text-secondary); }
-.zone-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-.zone-legend-item i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
-
-/* Stream chart */
-.stream-section { margin-top: 24px; }
-.stream-chart-card {
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); padding: 14px;
-}
-.stream-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.stream-note { margin: 8px 0 0; font-size: 0.74rem; color: var(--text-muted); line-height: 1.5; }
-.stream-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--text-secondary); cursor: pointer; }
-
-/* Best efforts */
-.best-efforts-section { margin-top: 24px; }
-.be-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-.be-card {
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); padding: 12px 14px;
-	display: flex; flex-direction: column; gap: 3px;
-}
-.be-name { font-size: 0.72rem; color: var(--text-muted);  }
-.pr-chip {
-	display: inline-block; margin-left: 6px; padding: 1px 6px;
-	font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em;
-	color: var(--pr-gold); border: 1px solid var(--pr-gold); border-radius: 999px;
-}
-.be-time { font-size: 1.15rem; font-weight: 700; }
-.be-pace { font-size: 0.74rem; color: var(--text-secondary); }
-
-/* Notes */
-.gym-block { margin-bottom: 20px; }
-.gym-log-link { display: inline-block; margin-top: 10px; color: var(--primary-color); font-size: 0.85rem; font-weight: 600; }
-
-.notes-block {
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px;
-}
-.notes-label { font-size: 0.72rem; color: var(--text-muted);  display: block; margin-bottom: 6px; }
-
-/* Splits */
-.splits-section { margin-top: 24px; }
-.splits-title { font-size: 1rem; font-weight: 400; font-family: var(--font-serif); margin: 0 0 12px; color: var(--text-color); }
-.splits-table {
-	background: var(--surface-color); border: 1px solid var(--border-color);
-	border-radius: var(--radius); overflow: hidden;
-}
-.split-head, .split-row {
-	display: grid;
-	grid-template-columns: 40px 1fr 56px 56px;
-	gap: 12px; padding: 10px 16px; align-items: center;
-}
-.splits-table.has-gap .split-head,
-.splits-table.has-gap .split-row {
-	grid-template-columns: 40px 1fr 52px 52px 52px;
-}
-.gap-cell { color: var(--text-secondary); }
-.split-head {
-	font-size: 0.72rem; color: var(--text-muted);  border-bottom: 1px solid var(--border-color);
-}
-.split-row { font-size: 0.85rem; }
-.split-row + .split-row { border-top: 1px solid var(--border-color); }
-.split-pace-cell { display: flex; align-items: center; gap: 8px; }
-.pace-bar-track { flex: 1; height: 3px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
-.pace-bar-fill { height: 100%; border-radius: 2px; transition: width 0.3s; }
+.zones, .efforts { list-style: none; margin: 0; padding: 0; }
+.zones { display: grid; gap: 8px; }
+.zones li { display: grid; grid-template-columns: 92px minmax(0, 1fr) 66px; align-items: center; gap: 12px; }
+.zones span { font-weight: 600; font-size: 0.92rem; }
+.zones i { display: block; min-width: 3px; height: 30px; border-radius: 8px; }
+.zones b { text-align: right; font-size: 1.2rem; font-weight: 750; letter-spacing: -0.03em; }
+.wd small { margin-left: 4px; font-size: 0.86rem; font-weight: 500; letter-spacing: 0; color: var(--text-secondary); }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; margin: 0; }
+.facts dt { font-size: 0.92rem; color: var(--text-secondary); }
+.facts dd { margin: 0; font-size: 1.9rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.045em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.facts small { display: inline-block; }
+.efforts li { display: grid; grid-template-columns: minmax(0, 1fr) auto 92px; align-items: baseline; gap: 12px; padding: 9px 0; }
+.efforts li + li { border-top: 1px solid var(--border-color); }
+.efforts span { font-weight: 650; }
+.efforts em { display: block; font-style: normal; font-size: 0.86rem; color: var(--pr-gold); }
+.efforts b { text-align: right; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 
 /* States */
 .detail-skeleton { display: flex; flex-direction: column; gap: 12px; }
 .detail-skeleton > :first-child { margin-bottom: 2px; }
 .sk-row { display: flex; gap: 12px; }
 .sk-row > * { flex: 1; }
-.empty-state { text-align: center; color: var(--text-muted); padding: 80px 0; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-.empty-link { color: var(--primary-color); font-size: 0.88rem; }
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 80px 0; text-align: center; color: var(--text-secondary); }
+.empty-link { color: var(--primary-color); font-weight: 650; }
 </style>

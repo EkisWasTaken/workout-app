@@ -5,10 +5,10 @@
 				<div>
 					<h1 class="page-title">Goals &amp; races</h1>
 					<p class="page-hint">
-						Your running fitness, the goals you're chasing and the races on your calendar.
-						Every pace on the schedule is worked out from what's on this page.
+						Every pace on your schedule is worked out from what's here.
 					</p>
 				</div>
+				<button type="button" class="action-button primary" @click="openRace(null)"><n-icon :component="AddOutline" />Add race</button>
 			</header>
 
 			<div v-if="goalsMigration" class="schema-warning">
@@ -32,232 +32,110 @@
 				</div>
 			</div>
 
-			<!-- Fitness pairs with the paces it produces; goals pair with the paces
-			     they demand. Two stacks rather than a plain grid, so a short card
-			     never locks its row to a tall neighbour. -->
-			<div class="board">
+			<!-- Races lead: they are what you come here to add and check. -->
+			<section id="goals-races" class="races">
+				<div v-if="!raceGoals.list.length" class="g-empty">
+					<p>Add the race you are training for. It becomes the countdown at the top and sets the pace of your race-pace sessions.</p>
+				</div>
+				<button v-for="(r, i) in raceRows" :key="r.race.id" type="button" class="race" :class="{ lead: r.ahead && !i, past: !r.ahead }" @click="openRace(r.race)">
+					<span class="race-when"><b>{{ r.big }}</b>{{ r.small }}</span>
+					<span class="race-main">
+						<strong>{{ r.race.name }}</strong>
+						<span>{{ r.about }}</span>
+						<FitnessSteps v-if="r.row && nowVdot !== null && r.ahead" :now="nowVdot" :needed="r.row.neededVdot" :top="hardest" />
+						<span class="race-tell">{{ r.tell }}</span>
+					</span>
+					<span v-if="r.time" class="race-time"><b>{{ r.time }}</b>{{ r.timeNote }}</span>
+				</button>
+			</section>
+
+			<div class="board goals-board">
 				<div class="board-stack">
-				<!-- Running fitness -->
-				<n-card bordered class="settings-card">
-					<template #header><span class="card-title">Running fitness (VDOT)</span></template>
-					<p class="card-hint">
-						VDOT is a single number for your current running fitness, worked out from race results
-						and hard runs. Every training pace on your schedule comes from it.
-						<template v-if="derivedFitness">
-							Right now your data suggests <strong>{{ derivedFitness.vdot }}</strong> {{ derivedSourceLabel }}.
-						</template>
-						<template v-else>
-							There isn't enough data to work it out yet — log a race below or import a hard run.
-						</template>
-					</p>
-					<n-form-item label="Set it yourself (optional)">
-						<n-input v-model:value="form.vdotOverride" :placeholder="derivedFitness ? `leave empty to use ${derivedFitness.vdot}` : 'e.g. 44'" />
-					</n-form-item>
-					<p class="card-hint tight">
-						Only needed if you know better than your data — say, after a race you didn't log.
-						Training runs tend to underestimate it; a logged race result is used automatically.
-					</p>
-					<n-button @click="saveVdot" type="primary" :loading="saving">Save</n-button>
-				</n-card>
+				<section class="card g-card">
+					<h2>What you could run today</h2>
+					<p class="g-note">Tap a distance to set the time you want. Outlined blocks are the fitness still missing.</p>
+					<button v-for="d in distanceRows" :key="d.key" type="button" class="dist" @click="openDistance(d.key)">
+						<span class="dist-name">{{ d.label }}</span>
+						<b>{{ d.today ?? 'Unknown' }}</b>
+						<span class="dist-goal">{{ d.goal ? `Goal ${d.goal}${d.by}` : 'Set a goal' }}</span>
+						<FitnessSteps v-if="d.vdot && nowVdot !== null" :now="nowVdot" :needed="d.vdot" :top="hardest" />
+						<span v-if="d.tell" class="dist-tell">{{ d.tell }}</span>
+					</button>
+				</section>
 
-				<!-- Training paces, from current fitness -->
-				<n-card v-if="currentVdot !== null" bordered class="settings-card">
-					<template #header>
-						<span class="card-title">Training paces</span>
-						<span class="card-badge">VDOT {{ currentVdot }}</span>
-					</template>
-					<p class="card-hint">
-						From your <strong>current fitness</strong>, not your goal — these are the paces
-						your body can absorb today. Every easy, threshold and VO₂ session on the schedule
-						shows the pace from this table, recalculated as your fitness changes.
+				<section class="card g-card">
+					<h2>Your running fitness</h2>
+					<p class="g-vdot">{{ currentVdot ?? 'Unknown' }}</p>
+					<p class="g-note">
+						<template v-if="settings.vdotOverride">You set this yourself.<template v-if="derivedFitness"> Your data says {{ derivedFitness.vdot }}, {{ derivedSourceLabel }}.</template></template>
+						<template v-else-if="derivedFitness">Worked out {{ derivedSourceLabel }}.</template>
+						<template v-else>There isn't enough to work it out yet. Add a race you have run or import a hard run.</template>
 					</p>
-					<div class="pace-table">
-						<div v-for="z in paces" :key="z.key" class="pace-row">
-							<span class="pace-zone">{{ z.label }}</span>
-							<span class="pace-val mono">{{ fmtPaceRange(z) }}<span class="pace-unit">/km</span></span>
-						</div>
-					</div>
-
-					<div class="equiv">
-						<span class="equiv-title">What you could race today</span>
-						<div class="equiv-row">
-							<div v-for="(secs, key) in equivalents" :key="key" class="equiv-cell">
-								<span class="equiv-lbl">{{ DISTANCE_LABELS[key] }}</span>
-								<span class="equiv-val mono">{{ fmtTime(secs) }}</span>
-							</div>
-						</div>
-					</div>
-				</n-card>
-
+					<form class="g-own" @submit.prevent="saveVdot">
+						<label class="form-legend" for="g-vdot">Set it yourself</label>
+						<input id="g-vdot" v-model="form.vdotOverride" type="text" inputmode="decimal" :placeholder="derivedFitness ? `Empty uses ${derivedFitness.vdot}` : '44'" />
+						<button type="submit" class="action-button" :disabled="saving">{{ saving ? 'Saving' : 'Save' }}</button>
+					</form>
+					<HowItWorks title="What this number is">
+						<p>It is called VDOT: one number for your current running fitness, worked out from race results and hard runs. Every training pace on your schedule comes from it.</p>
+						<p>Set it yourself only if you know better than your data, say after a race you didn't log. Training runs tend to underestimate it. A logged race result is used on its own.</p>
+					</HowItWorks>
+				</section>
 				</div>
 
-				<div class="board-stack">
-				<!-- Distance goals -->
-				<n-card bordered class="settings-card">
-					<template #header><span class="card-title">Goal times</span></template>
-					<p class="card-hint">
-						A target time and, optionally, the date you want it by. The soonest dated
-						goal is the one you're <em>training for</em>; it sets your race-pace sessions.
-						Leave the date blank for a someday goal — it's tracked, but won't touch your paces.
-					</p>
-
-					<div class="dg-list">
-						<div class="dg-row dg-head">
-							<span></span><span>Target time</span><span>By date (optional)</span><span title="The fitness this time requires">Needs</span><span></span>
-						</div>
-						<div v-for="d in distanceRows" :key="d.key" class="dg-row">
-							<span class="dg-label">{{ d.label }}</span>
-							<n-input
-								v-model:value="d.input.time"
-								:placeholder="d.placeholder"
-								class="dg-input"
-								@blur="commitDistanceGoal(d.key)"
-								@keyup.enter="commitDistanceGoal(d.key)"
-							/>
-							<input v-model="d.input.date" type="date" class="date-input dg-date"
-								@change="commitDistanceGoal(d.key)" />
-							<span v-if="d.vdot" class="dg-vdot">{{ d.vdot }}</span>
-							<span v-else class="dg-vdot muted">—</span>
-							<n-button v-if="d.hasGoal" size="tiny" quaternary @click="removeDistanceGoal(d.key)">Clear</n-button>
-							<span v-else class="dg-spacer"></span>
-						</div>
-					</div>
-
-					<p v-if="badTimeInput" class="dg-error">
-						<n-icon :component="WarningOutline" /> Couldn't read that time. Use <code>44:30</code>, <code>1:42:00</code>, or a bare number of minutes.
-					</p>
-
-					<div v-if="activeTarget" class="dg-active">
-						<n-icon :component="FlagOutline" />
-						<div>
-							Next up: <strong>{{ activeTarget.name }}</strong>
-							({{ fmtTime(activeTarget.goalTimeSecs) }}, VDOT {{ activeTarget.neededVdot }})
-							<span v-if="activeTarget.date"> on {{ activeTarget.date }}</span>.
-							Each race-pace session uses whichever goal comes next after that session's date —
-							change a goal and the schedule re-paces itself.
-						</div>
-					</div>
-				</n-card>
-
-				<!-- Race pace for every goal -->
-				<n-card v-if="goalPaceRows.length" bordered class="settings-card">
-					<template #header><span class="card-title">Goal race paces</span></template>
-					<p class="card-hint">
-						The pace each goal demands, and what you'd run that distance at today.
-						Race-pace sessions on the schedule use these automatically.
-					</p>
-					<div class="gp-table">
-						<div class="gp-row gp-head">
-							<span>Goal</span><span>Time</span><span>Pace</span><span>Needs</span><span>You'd run</span>
-						</div>
-						<div v-for="g in goalPaceRows" :key="g.key" class="gp-row" :class="{ reached: g.reached }">
-							<span class="gp-name">
-								{{ g.name }}
-								<span v-if="g.hilly" class="gp-hilly" title="Terrain-adjusted">⛰</span>
-							</span>
-							<span class="mono">{{ g.goalTime }}</span>
-							<span class="mono gp-pace">{{ g.goalPace }}<span class="pace-unit">/km</span></span>
-							<span class="gp-vdot">{{ g.neededVdot }}</span>
-							<span class="mono gp-today" :class="g.reached ? 'good' : 'off'">{{ g.todayTime }}</span>
-						</div>
-					</div>
-					<p class="card-hint tight" style="margin-top: 12px">
-						<strong>Needs</strong> is the VDOT the goal requires; you're at
-						<strong>{{ currentVdot }}</strong>. <strong>You'd run</strong> is your predicted
-						finish on that course today. ⛰ marks a course adjusted for terrain.
-					</p>
-				</n-card>
-
-				</div>
-
-				<!-- Full width: a row per race, each carrying a date, distance, goal,
-				     result and terrain. Halved, it wraps into unreadable stacks. -->
-				<n-card id="goals-races" bordered class="settings-card board-wide">
-					<template #header><span class="card-title">Races</span></template>
-					<p class="card-hint">
-						Log what you actually ran in the <em>Result</em> field. A race is a maximal
-						effort, so it's the most trustworthy read on your current fitness — better
-						than anything we can infer from training runs.
-					</p>
-
-					<div v-if="racesMissingGoalTime.length" class="dg-inconsistent">
-						<n-icon :component="WarningOutline" />
-						<div>
-							<strong>No goal time set</strong> for
-							<span v-for="(r, i) in racesMissingGoalTime" :key="r.id">
-								{{ i ? ', ' : '' }}{{ r.name }}
-							</span>.
-							Without a distance <em>and</em> a goal time, a race can't pace its own sessions —
-							they fall through to whichever goal comes next, which may be months away.
-						</div>
-					</div>
-
-					<div class="rg-form">
-						<label class="rg-field rg-name"><span>Race</span><n-input v-model:value="newRace.name" placeholder="e.g. Stockholm Half" /></label>
-						<label class="rg-field"><span>Date</span><input v-model="newRace.date" type="date" class="date-input" /></label>
-						<label class="rg-field rg-km"><span>Distance (km)</span><n-input v-model:value="newRace.distanceKm" placeholder="21.1" /></label>
-						<label class="rg-field rg-time"><span>Goal time</span><n-input v-model:value="newRace.time" placeholder="1:45:00" /></label>
-						<label class="rg-field rg-prio"><span title="A = the race you're peaking for; B and C are tune-ups">Priority</span><n-select v-model:value="newRace.priority" :options="priorityOptions" /></label>
-						<n-button @click="addRace" type="primary" class="rg-add" :disabled="!newRace.name || !newRace.date">Add race</n-button>
-					</div>
-
-					<div v-if="raceGoals.list.length" class="race-goals-list">
-						<div v-for="goal in raceGoals.list" :key="goal.id" class="race-goal-item">
-							<div class="race-goal-info">
-								<span class="rg-prio-tag" :class="'prio-' + (goal.priority || 'A')">{{ goal.priority || 'A' }}</span>
-								<n-icon :component="FlagOutline" />
-								<span class="rg-goal-name">{{ goal.name }}</span>
-								<span class="goal-date">{{ goal.date }}</span>
-								<span v-if="goal.distance_km" class="goal-meta">{{ goal.distance_km }} km</span>
-								<span v-if="goal.goal_time_secs" class="goal-meta mono">goal {{ fmtTime(goal.goal_time_secs) }}</span>
-								<span v-if="goal.result_time_secs" class="goal-meta mono result-tag">ran {{ fmtTime(goal.result_time_secs) }}</span>
-								<span v-if="resultVdot(goal)" class="goal-meta vdot-tag">VDOT {{ resultVdot(goal) }}</span>
-							</div>
-							<div class="rg-actions">
-								<n-select
-									v-if="goal.distance_km"
-									:value="goal.terrain_factor ?? 1"
-									:options="TERRAIN_OPTIONS"
-									size="small" class="rg-terrain"
-									@update:value="f => commitTerrain(goal, f)"
-								/>
-								<n-input
-									v-if="goal.distance_km && isPast(goal)"
-									:value="resultInputs[goal.id] ?? ''"
-									size="small" placeholder="Your time" class="rg-result"
-									@update:value="v => resultInputs[goal.id] = v"
-									@blur="commitResult(goal)"
-									@keyup.enter="commitResult(goal)"
-								/>
-								<n-button @click="removeRace(goal.id)" size="small" type="error" ghost>Delete</n-button>
-							</div>
-						</div>
-					</div>
-					<div v-else class="status-text">No races yet. Add one above and it shows as a countdown across the app.</div>
-				</n-card>
+				<section v-if="currentVdot !== null" class="card g-card">
+					<h2>Your training paces</h2>
+					<p class="g-note">Minutes per km, from how fit you are now. They get faster as you do.</p>
+					<PaceLanes :paces="paces" />
+				</section>
 			</div>
+
+			<RaceModal v-model:show="raceOpen" :race="editing" :saving="saving" @save="saveRace" @remove="removeRace" />
+
+			<CustomModal v-model:show="distanceOpen" :title="DISTANCE_LABELS[distanceKey]">
+				<form class="form-container" @submit.prevent="commitDistanceGoal(distanceKey)">
+					<div class="form-row">
+						<label class="form-group"><span class="form-legend">I want to run</span><span class="num"><input v-model="inputs[distanceKey].time" type="text" :placeholder="PLACEHOLDERS[distanceKey]" :aria-invalid="badTimeInput" /></span></label>
+						<label class="form-group"><span class="form-legend">By</span><input v-model="inputs[distanceKey].date" type="date" class="tall" /></label>
+					</div>
+					<p v-if="badTimeInput" class="g-bad">Couldn't read that time. Write it as 44:30 or 1:42:00.</p>
+					<p class="field-hint">The soonest goal with a date sets your race-pace sessions. Leave the date empty for a someday goal.</p>
+					<div class="modal-actions">
+						<button v-if="goalOf(distanceKey)" type="button" class="action-button delete-button" @click="removeDistanceGoal(distanceKey)">Clear</button>
+						<button type="submit" class="action-button primary">Save goal</button>
+					</div>
+				</form>
+			</CustomModal>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import HowItWorks from '@/components/stats/HowItWorks.vue'
+import CustomModal from '@/components/CustomModal.vue'
+import FitnessSteps from '@/components/goals/FitnessSteps.vue'
+import PaceLanes from '@/components/goals/PaceLanes.vue'
+import RaceModal from '@/components/goals/RaceModal.vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRoute, useRouter } from 'vue-router'
-import { NCard, NInput, NButton, NFormItem, NSelect, useMessage, NIcon } from 'naive-ui'
-import { FlagOutline, WarningOutline } from '@vicons/ionicons5'
+import { NIcon, useMessage } from 'naive-ui'
+import { AddOutline, WarningOutline } from '@vicons/ionicons5'
 import { db, MISSING_GOALS_COLUMNS } from '@/db'
 import {
-	settings, distanceGoals, raceGoals, pendingMigration, activeTarget, targets, racesMissingGoalTime,
+	settings, distanceGoals, raceGoals, pendingMigration, targets,
 	saveSettings, setDistanceGoal, clearDistanceGoal, refreshRaceGoals, hydrateSettings,
 } from '@/settings'
 import { currentVdot, derivedFitness, hydrateFitness } from '@/fitness'
+// What you'd race today moves with every steady run, as on Progress; paces stay on what hard efforts have proved.
+import { nowVdot } from '@/goalEstimate'
+import { loadStats } from '@/stats'
 import { isOwner, GENERIC_SCHEMA_MESSAGE } from '@/owner'
 import {
-	DISTANCES, DISTANCE_LABELS, paceTable, equivalentTimes, vdotFromRace,
-	raceTimeOnCourse, coursePaceSecPerKm, TERRAIN_PRESETS,
-	parseTime, fmtTime, fmtPace, fmtPaceRange, type DistanceKey,
+	DISTANCES, DISTANCE_LABELS, paceTable, equivalentTimes, vdotFromRace, raceTimeOnCourse,
+	parseTime, fmtTime, type DistanceKey,
 } from '@/utils/vdot'
-import type { RaceGoal, RacePriority } from '@/types'
+import type { AddRaceGoalPayload, RaceGoal } from '@/types'
 
 const message = useMessage()
 const route = useRoute()
@@ -280,7 +158,7 @@ const failed = (e: any, fallback: string) => {
 	// supabase_goals_v2.sql, which sent people to run a file they had already
 	// applied while the one they needed went unmentioned.
 	return message.error(isOwner.value
-		? `Saved to this browser only — run ${pendingMigration.script ?? 'the pending migration'} in Supabase to store it on your account.`
+		? `Saved to this browser only. Run ${pendingMigration.script ?? 'the pending migration'} in Supabase to store it on your account.`
 		: GENERIC_SCHEMA_MESSAGE)
 }
 
@@ -335,21 +213,30 @@ function loadDistanceInputs() {
 	}
 }
 
-const goalVdotFor = (key: DistanceKey) => {
-	const g = distanceGoals[DISTANCES[key]]
-	return g ? vdotFromRace(DISTANCES[key], g.secs) : null
-}
+const goalOf = (key: DistanceKey) => distanceGoals[DISTANCES[key]]
 
-const distanceRows = computed(() =>
-	(Object.keys(DISTANCES) as DistanceKey[]).map(key => ({
-		key,
-		label: DISTANCE_LABELS[key],
-		placeholder: PLACEHOLDERS[key],
-		input: inputs[key],
-		vdot: goalVdotFor(key),
-		hasGoal: distanceGoals[DISTANCES[key]] !== undefined,
-	})),
-)
+/** Seconds as people say them: 4:49, or 38 seconds. */
+const gap = (secs: number) => (secs < 60 ? `${Math.round(secs)} seconds` : fmtTime(Math.round(secs)))
+const toFind = (today: number, goal: number) => (today <= goal ? 'You could run this today' : `${gap(today - goal)} to find`)
+
+const distanceRows = computed(() => (Object.keys(DISTANCES) as DistanceKey[]).map(key => {
+	const g = goalOf(key), today = nowVdot.value === null ? null : equivalentTimes(nowVdot.value)[key]
+	return {
+		key, label: DISTANCE_LABELS[key], today: today === null ? null : fmtTime(today),
+		goal: g ? fmtTime(g.secs) : '', by: g?.date ? ` by ${format(parseISO(g.date), 'd MMM yyyy')}` : '',
+		vdot: g ? vdotFromRace(DISTANCES[key], g.secs) : null,
+		tell: g && today !== null ? toFind(today, g.secs) : '',
+	}
+}))
+
+const distanceOpen = ref(false)
+const distanceKey = ref<DistanceKey>('half')
+function openDistance(key: DistanceKey) {
+	loadDistanceInputs()
+	badTimeInput.value = false
+	distanceKey.value = key
+	distanceOpen.value = true
+}
 
 async function commitDistanceGoal(key: DistanceKey) {
 	const raw = inputs[key].time.trim()
@@ -358,6 +245,7 @@ async function commitDistanceGoal(key: DistanceKey) {
 	if (raw === '') {
 		badTimeInput.value = false
 		if (distanceGoals[m] !== undefined) await removeDistanceGoal(key)
+		distanceOpen.value = false
 		return
 	}
 
@@ -370,6 +258,7 @@ async function commitDistanceGoal(key: DistanceKey) {
 
 	const date = inputs[key].date.trim() || null
 	const existing = distanceGoals[m]
+	distanceOpen.value = false
 	if (existing && existing.secs === secs && existing.date === date) return
 
 	try {
@@ -385,6 +274,7 @@ async function removeDistanceGoal(key: DistanceKey) {
 		await clearDistanceGoal(DISTANCES[key])
 		inputs[key].time = ''
 		inputs[key].date = ''
+		distanceOpen.value = false
 	} catch {
 		message.error('Failed to clear goal')
 	}
@@ -393,337 +283,128 @@ async function removeDistanceGoal(key: DistanceKey) {
 // ─── paces, from CURRENT fitness (not the goal) ───────────────────────────────
 const paces = computed(() => (currentVdot.value === null ? [] : paceTable(currentVdot.value)))
 
-const equivalents = computed(() =>
-	currentVdot.value === null
-		? ({} as Record<DistanceKey, number>)
-		: equivalentTimes(currentVdot.value))
-
-/**
- * Race pace for every goal, plus what you'd run that distance at today. These
- * are the paces race-pace sessions on the schedule resolve to.
- */
-const goalPaceRows = computed(() => {
-	const cur = currentVdot.value
-	return targets.value
-		.slice()
-		.sort((a, b) => a.distanceM - b.distanceM)
-		.map(t => ({
-			key: t.key,
-			name: t.name,
-			goalTime: fmtTime(t.goalTimeSecs),
-			// The pace you actually hold on the day, hills included.
-			goalPace: fmtPace(Math.round((t.goalTimeSecs / t.distanceM) * 1000)),
-			neededVdot: t.neededVdot,
-			hilly: t.terrainFactor !== 1,
-			todayTime: cur === null ? '—' : fmtTime(raceTimeOnCourse(cur, t.distanceM, t.terrainFactor)),
-			todayPace: cur === null ? '—' : fmtPace(coursePaceSecPerKm(cur, t.distanceM, t.terrainFactor)),
-			reached: cur !== null && cur >= t.neededVdot,
-		}))
-})
-
-const TERRAIN_OPTIONS = TERRAIN_PRESETS.map(t => ({ label: `${t.label} (${t.factor.toFixed(2)}×)`, value: t.factor }))
-
-async function commitTerrain(goal: RaceGoal, factor: number) {
-	if ((goal.terrain_factor ?? 1) === factor) return
-	try {
-		await db.updateRaceGoal({ ...goal, terrain_factor: factor })
-		await refreshRaceGoals()
-		message.success('Course updated')
-	} catch (e) {
-		failed(e, 'Failed to save course')
-	}
-}
-
-// ─── race results ─────────────────────────────────────────────────────────────
-const resultInputs = reactive<Record<number, string>>({})
-
-const isPast = (g: RaceGoal) => g.date <= new Date().toISOString().slice(0, 10)
-
-const resultVdot = (g: RaceGoal) =>
-	g.distance_km && g.result_time_secs ? vdotFromRace(g.distance_km * 1000, g.result_time_secs) : null
-
-function loadResultInputs() {
-	for (const g of raceGoals.list) {
-		resultInputs[g.id] = g.result_time_secs ? fmtTime(g.result_time_secs) : ''
-	}
-}
-
-async function commitResult(goal: RaceGoal) {
-	const raw = (resultInputs[goal.id] ?? '').trim()
-	const secs = raw === '' ? null : parseTime(raw)
-
-	if (raw !== '' && secs === null) {
-		message.error("Couldn't read that time")
-		return
-	}
-	if (secs === (goal.result_time_secs ?? null)) return
-
-	try {
-		await db.updateRaceGoal({ ...goal, result_time_secs: secs })
-		await refreshRaceGoals()
-		loadResultInputs()
-		message.success(secs === null ? 'Result cleared' : 'Result saved')
-	} catch (e) {
-		failed(e, 'Failed to save result')
-	}
-}
+/** The hardest goal on the page, so every row of blocks is drawn on one scale. */
+const hardest = computed(() => Math.max(nowVdot.value ?? 0, ...targets.value.map(t => t.neededVdot)))
 
 // ─── races ────────────────────────────────────────────────────────────────────
-const priorityOptions = [
-	{ label: 'A — main goal', value: 'A' },
-	{ label: 'B — important', value: 'B' },
-	{ label: 'C — tune-up', value: 'C' },
-]
+const raceRows = computed(() => {
+	const now = new Date(), cur = nowVdot.value
+	const rows = raceGoals.list.map(race => {
+		const days = differenceInCalendarDays(parseISO(race.date), now), ahead = days >= 0 && !race.result_time_secs
+		const row = targets.value.find(t => t.key === `r:${race.id}`) ?? null
+		const today = row && cur !== null ? raceTimeOnCourse(cur, row.distanceM, row.terrainFactor) : null
+		const ran = race.result_time_secs, fit = ran && race.distance_km ? vdotFromRace(race.distance_km * 1000, ran) : null
+		return {
+			race, row, ahead, days,
+			big: ahead ? (days === 0 ? 'Today' : String(days)) : format(parseISO(race.date), 'MMM'),
+			small: ahead ? (days === 0 ? '' : days === 1 ? 'day' : 'days') : format(parseISO(race.date), 'yyyy'),
+			about: `${format(parseISO(race.date), 'EEEE d MMMM')}${race.distance_km ? `, ${race.distance_km} km` : ''}`,
+			time: ran ? fmtTime(ran) : race.goal_time_secs ? fmtTime(race.goal_time_secs) : '',
+			timeNote: ran ? 'you ran' : 'goal',
+			tell: ahead
+				? !row ? 'Set a distance and a goal time, so its race-pace sessions get a pace'
+					: today === null ? '' : today <= row.goalTimeSecs ? 'You could run this today' : `Today you would run ${fmtTime(today)}, ${gap(today - row.goalTimeSecs)} to find`
+				: ran ? (fit ? `Worth a fitness of ${fit}` : '') : 'Fill in the time you ran. Nothing says more about your fitness',
+		}
+	})
+	return [...rows.filter(r => r.ahead).sort((a, b) => a.days - b.days), ...rows.filter(r => !r.ahead).sort((a, b) => b.days - a.days)]
+})
 
-const newRace = reactive({ name: '', date: '', distanceKm: '', time: '', priority: 'A' as RacePriority })
+const raceOpen = ref(false)
+const editing = ref<RaceGoal | null>(null)
+function openRace(race: RaceGoal | null) {
+	editing.value = race
+	raceOpen.value = true
+}
 
-async function addRace() {
-	if (!newRace.name || !newRace.date) return
-	const secs = newRace.time.trim() ? parseTime(newRace.time) : null
-	if (newRace.time.trim() && secs === null) {
-		message.error('Couldn\'t read that goal time')
-		return
-	}
+async function saveRace(payload: AddRaceGoalPayload) {
+	saving.value = true
 	try {
-		await db.addRaceGoal({
-			name: newRace.name,
-			date: newRace.date,
-			distance_km: num(newRace.distanceKm),
-			goal_time_secs: secs,
-			priority: newRace.priority,
-		})
-		Object.assign(newRace, { name: '', date: '', distanceKm: '', time: '', priority: 'A' })
+		if (editing.value) await db.updateRaceGoal({ ...editing.value, ...payload })
+		else await db.addRaceGoal(payload)
 		await refreshRaceGoals()
-		loadResultInputs()
 		window.dispatchEvent(new CustomEvent('race-goals-updated'))
-		message.success('Race added')
-	} catch {
-		message.error("Couldn't save that race. Check your connection and try again.")
+		message.success(editing.value ? 'Race saved' : 'Race added')
+		raceOpen.value = false
+	} catch (e) {
+		failed(e, "Couldn't save that race. Check your connection and try again.")
+	} finally {
+		saving.value = false
 	}
 }
 
-async function removeRace(id: number) {
+async function removeRace(race: RaceGoal) {
 	try {
-		await db.deleteRaceGoal(id)
+		await db.deleteRaceGoal(race.id)
 		await refreshRaceGoals()
 		window.dispatchEvent(new CustomEvent('race-goals-updated'))
 		message.success('Race removed')
+		raceOpen.value = false
 	} catch {
 		message.error("Couldn't delete that race. Check your connection and try again.")
 	}
 }
 
 onMounted(async () => {
-	await Promise.all([hydrateSettings(), hydrateFitness()])
+	await Promise.all([hydrateSettings(), hydrateFitness(), loadStats().catch(() => { /* the race estimate falls back to proven fitness */ })])
 	form.vdotOverride = settings.vdotOverride?.toString() ?? ''
 	loadDistanceInputs()
-	loadResultInputs()
 	focusFromQuery()
 })
 
-/**
- * `?focus=races` scrolls to the Races card and highlights it for a moment. The
- * Home checklist and the plan builder link here to add a race, and the card sits
- * below the fold.
- */
+/** `?focus=races` is how the Home checklist and the plan builder ask you to add a race: open the form. */
 async function focusFromQuery() {
 	if (route.query.focus !== 'races') return
 	const { focus: _drop, ...rest } = route.query
 	router.replace({ query: rest })
-	await nextTick()
-	const el = document.getElementById('goals-races')
-	if (!el) return
-	el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-	el.classList.add('focus-flash')
-	setTimeout(() => el.classList.remove('focus-flash'), 1800)
+	openRace(null)
 }
 </script>
 
 <style scoped>
 .goals-view-wrapper { width: 100%; min-height: 100%; }
-#goals-races { scroll-margin-top: 16px; transition: box-shadow 0.4s; }
-#goals-races.focus-flash { box-shadow: 0 0 0 2px var(--primary-color); }
+.page-head .action-button { margin-left: auto; }
+.schema-warning { display: flex; gap: 12px; padding: 14px 16px; margin-bottom: 18px; border-radius: 16px; background: var(--danger-soft); font-size: 0.92rem; line-height: 1.5; }
 
-.card-title { font-size: 1rem; font-weight: 600; color: var(--text-color); }
-.card-badge {
-	margin-left: 10px; font-size: 0.72rem; font-weight: 600; color: var(--primary-color);
-	background: var(--primary-soft); padding: 2px 8px; border-radius: 999px;
-}
-.settings-card { border-radius: var(--radius) !important; }
-/* Naive's default 24px card gutter costs a seventh of a 375px screen. */
-@media (max-width: 620px) {
-	.settings-card :deep(.n-card__content),
-	.settings-card :deep(.n-card-header) { padding-left: 14px; padding-right: 14px; }
-}
-
-.card-hint { font-size: 0.86rem; color: var(--text-muted); margin: 0 0 14px; line-height: 1.5; }
-
-.schema-warning, .dg-inconsistent {
-	display: flex; gap: 10px; align-items: flex-start;
-	padding: 12px 14px; margin-bottom: 18px;
-	background: var(--danger-soft); border: 1px solid var(--danger-color);
-	border-radius: var(--radius-sm); font-size: 0.82rem; line-height: 1.5;
-}
-.dg-inconsistent { margin: 14px 0 0; background: var(--surface-2); border-color: var(--border-color); }
-.schema-warning code, .dg-error code { font-family: var(--font-mono, monospace); font-size: 0.78rem; }
-
-/* Naive pins form labels to `white-space: nowrap`; the longer ones here ("Max
-   heart rate — leave empty to use highest recorded") then run off a phone. */
-.settings-card :deep(.n-form-item-label) { white-space: normal; line-height: 1.4; }
-
-.card-hint.tight { margin: -4px 0 10px; }
-
-.rg-field { display: flex; flex-direction: column; gap: 4px; }
-.rg-field > span { font-size: 0.7rem; color: var(--text-muted); }
-.rg-add { align-self: flex-end; }
-.derived-hint { color: var(--text-muted); font-weight: 400; }
-.derived-hint strong { color: var(--primary-color); }
-
-/* Distance goals */
-.dg-list { display: flex; flex-direction: column; gap: 8px; }
-.dg-row { display: grid; grid-template-columns: 1.15fr 1fr 150px 52px 60px; gap: 10px; align-items: center; }
-.dg-head { font-size: 0.72rem;  color: var(--text-muted); }
-.dg-label { font-size: 0.88rem; color: var(--text-color); }
-.dg-date { width: 100%; }
-.dg-vdot { font-size: 0.8rem; font-weight: 600; color: var(--primary-color); text-align: right; }
-.dg-vdot.muted { color: var(--text-muted); font-weight: 400; }
-.dg-spacer { width: 44px; }
-.dg-error { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--danger-color); margin: 10px 0 0; }
-
-.dg-active {
-	display: flex; gap: 10px; align-items: flex-start;
-	margin-top: 14px; padding: 11px 13px;
-	background: var(--primary-soft); border-radius: var(--radius-sm);
-	font-size: 0.8rem; line-height: 1.5; color: var(--text-secondary);
-}
-.dg-active strong { color: var(--text-color); }
-
-/* On a phone the five columns can't survive as columns. Each goal becomes its
-   own small card: name and VDOT on top, then the time, then the date and Clear.
-   The header row is dropped, so the VDOT figure labels itself. */
-@media (max-width: 620px) {
-	.dg-list { gap: 10px; }
-	.dg-row {
-		grid-template-columns: 1fr auto;
-		grid-template-areas: "label vdot" "time time" "date clear";
-		gap: 8px 10px;
-		padding: 12px; background: var(--surface-2);
-		border: 1px solid var(--border-color); border-radius: var(--radius-sm);
-	}
-	.dg-head { display: none; }
-	.dg-row > :nth-child(1) { grid-area: label; }
-	.dg-row > :nth-child(2) { grid-area: time; }
-	.dg-row > :nth-child(3) { grid-area: date; }
-	.dg-row > :nth-child(4) { grid-area: vdot; }
-	.dg-row > :nth-child(5) { grid-area: clear; justify-self: end; align-self: center; }
-	.dg-label { font-weight: 600; }
-	.dg-vdot::before { content: 'VDOT '; font-weight: 400; color: var(--text-muted); }
-	.dg-vdot.muted::before { content: 'VDOT '; }
-	.dg-spacer { display: none; }
+/* Races: how long is left, what it is, what it takes. */
+.races { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.g-empty { padding: 34px 24px; border-radius: var(--radius); background: var(--surface-color); font-size: 1.1rem; color: var(--text-secondary); }
+.g-empty p { max-width: 52ch; margin: 0; }
+.race { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 24px; align-items: center; width: 100%; padding: 22px 26px; border: 0; border-radius: var(--radius); background: var(--surface-color); color: var(--text-color); font: 500 1rem var(--font-family); text-align: left; cursor: pointer; transition: background 0.15s; }
+.race:hover { background: var(--surface-elevated); }
+.race-when, .race-time { display: flex; flex-direction: column; color: var(--text-secondary); font-weight: 600; }
+.race b { font-size: 2.1rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.045em; line-height: 1.05; color: var(--text-color); font-variant-numeric: tabular-nums; }
+.race.lead .race-when b { font-size: 3.6rem; }
+.race-time { align-items: flex-end; }
+.race-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--text-secondary); }
+.race-main strong { font-size: 1.35rem; font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; color: var(--text-color); }
+.race-main .steps { margin: 10px 0 4px; max-width: 460px; }
+.race-tell { color: var(--text-color); font-weight: 600; }
+.race-tell:empty { display: none; }
+.race.past { background: none; box-shadow: inset 0 0 0 1px var(--border-color); }
+@media (max-width: 640px) {
+	.race { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 18px; }
+	.race-main { grid-column: 1 / -1; grid-row: 2; }
 }
 
-/* Pace table */
-.pace-table { display: flex; flex-direction: column; gap: 2px; }
-.pace-row {
-	display: flex; justify-content: space-between; align-items: baseline;
-	padding: 9px 12px; background: var(--surface-2);
-	border-radius: var(--radius-sm);
-}
-.pace-row-race { background: var(--primary-soft); }
-.pace-zone { font-size: 0.86rem; color: var(--text-secondary); }
-.pace-val { font-size: 0.95rem; font-weight: 600; color: var(--text-color); }
-.pace-unit { font-size: 0.72rem; color: var(--text-muted); margin-left: 2px; font-weight: 400; }
+@media (min-width: 900px) { .goals-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.g-card { padding: 24px 26px; }
+@media (max-width: 640px) { .g-card { padding: 20px 18px; } }
+.g-card h2 { margin: 0; font-size: 1.3rem; font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; }
+.g-note { margin: 4px 0 18px; font-size: 0.94rem; line-height: 1.5; color: var(--text-secondary); }
+.g-vdot { margin: 8px 0 4px; font-size: 4.4rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.055em; line-height: 1; }
+.g-own { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; margin-bottom: 14px; }
+.g-own label { grid-column: 1 / -1; font-size: 0.88rem; font-weight: 650; color: var(--text-secondary); }
+.g-own input { min-width: 0; min-height: 44px; padding: 0 14px; border: 2px solid transparent; border-radius: 14px; outline: none; background: var(--surface-2); color: var(--text-color); font: 600 1rem var(--font-family); }
+.g-own input:focus { border-color: var(--primary-color); }
+.g-bad { margin: 0; color: var(--danger-color); font-weight: 600; }
 
-.equiv { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color); }
-.equiv-title { font-size: 0.72rem;  color: var(--text-muted); }
-.equiv-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-.equiv-cell { display: flex; flex-direction: column; gap: 3px; }
-.equiv-lbl { font-size: 0.74rem; color: var(--text-muted); }
-.equiv-val { font-size: 0.88rem; font-weight: 600; color: var(--text-color); }
-@media (max-width: 560px) { .equiv-row { grid-template-columns: repeat(2, 1fr); } }
-
-/* Races */
-.rg-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 14px; }
-.rg-name { flex: 2 1 160px; }
-.rg-km { flex: 0 1 80px; }
-.rg-time { flex: 0 1 110px; }
-.rg-prio { flex: 0 1 110px; }
-
-.status-text { font-size: 0.8rem; color: var(--text-muted); }
-.race-goals-list { display: flex; flex-direction: column; gap: 8px; }
-.race-goal-item {
-	display: flex; justify-content: space-between; align-items: center; gap: 10px;
-	padding: 10px 14px; background: var(--surface-2);
-	border: 1px solid var(--border-color); border-radius: var(--radius-sm);
-}
-.race-goal-info { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--text-color); flex-wrap: wrap; min-width: 0; }
-.rg-goal-name { font-weight: 500; }
-.rg-prio-tag {
-	font-size: 0.72rem; font-weight: 700; width: 18px; height: 18px;
-	display: inline-flex; align-items: center; justify-content: center;
-	border-radius: 4px; flex-shrink: 0;
-}
-.prio-A { background: var(--primary-fill); color: var(--on-primary); }
-.prio-B { background: var(--surface-hover); color: var(--text-secondary); }
-.prio-C { background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); }
-.goal-date { color: var(--text-muted); font-size: 0.82rem; }
-.goal-meta { font-size: 0.78rem; color: var(--text-secondary); }
-.vdot-tag { color: var(--primary-color); font-weight: 600; }
-.result-tag { color: var(--success-color); font-weight: 600; }
-.rg-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.rg-result { width: 96px; }
-.rg-terrain { width: 168px; }
-.gp-hilly { margin-left: 4px; opacity: 0.7; cursor: help; }
-
-/* A race row is info on the left and three controls on the right. At 375px the
-   controls alone are wider than the screen, so the row stacks and the controls
-   share a line of their own. */
-@media (max-width: 620px) {
-	.rg-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-	.rg-form > * { min-width: 0; }
-	.rg-name, .rg-prio, .rg-form > button { grid-column: 1 / -1; }
-	.rg-form .date-input { width: 100%; }
-
-	.race-goal-item { flex-direction: column; align-items: stretch; gap: 12px; }
-	.rg-actions { flex-wrap: wrap; }
-	.rg-terrain { flex: 1 1 100%; width: auto; }
-	.rg-result { flex: 1 1 0; width: auto; }
-	.rg-actions > button { flex: 0 0 auto; }
-}
-
-/* Goal race paces */
-.gp-table { display: flex; flex-direction: column; gap: 2px; }
-.gp-row {
-	display: grid; grid-template-columns: 1.4fr 0.9fr 0.9fr 0.6fr 0.9fr;
-	gap: 8px; align-items: baseline;
-	padding: 9px 12px; background: var(--surface-2); border-radius: var(--radius-sm);
-	font-size: 0.85rem;
-}
-.gp-head {
-	background: transparent; padding-top: 0; padding-bottom: 4px;
-	font-size: 0.72rem;  color: var(--text-muted);
-}
-.gp-row.reached { background: var(--success-soft); }
-.gp-name { font-weight: 500; color: var(--text-color); }
-.gp-pace { font-weight: 700; color: var(--text-color); }
-.gp-vdot { color: var(--text-muted); font-size: 0.78rem; }
-.gp-today.good { color: var(--success-color); }
-.gp-today.off { color: var(--text-secondary); }
-@media (max-width: 560px) {
-	.gp-row { grid-template-columns: 1.2fr 0.9fr 0.9fr; }
-	.gp-vdot, .gp-head span:nth-child(4), .gp-head span:nth-child(5), .gp-today { display: none; }
-}
-
-/* Safari gives date inputs an intrinsic width they won't shrink below unless
-   appearance is cleared, which is enough to push a whole row off a phone.
-   16px keeps iOS from zooming the page in when the field takes focus. */
-.date-input {
-	background: var(--surface-2); border: 1px solid var(--border-color);
-	color: var(--text-color); padding: 7px 10px; font-family: var(--font-family);
-	font-size: 0.88rem; border-radius: var(--radius-sm); outline: none;
-	-webkit-appearance: none; appearance: none;
-	box-sizing: border-box; min-width: 0; min-height: 34px;
-}
-@media (max-width: 768px) { .date-input { font-size: 16px; min-height: 38px; } }
-.date-input:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px var(--primary-soft); }
+.dist { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: baseline; width: calc(100% + 24px); margin: 0 -12px; padding: 12px; border: 0; border-radius: 16px; background: none; color: var(--text-color); font: 500 0.94rem var(--font-family); text-align: left; cursor: pointer; }
+.dist:hover { background: var(--surface-2); }
+.dist-name { font-size: 1.05rem; font-weight: 700; }
+.dist b { grid-row: 1 / 3; grid-column: 2; align-self: center; font-size: 2.1rem; font-weight: 800; font-stretch: 110%; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.dist-goal { color: var(--text-secondary); }
+.dist .steps { grid-column: 1 / -1; margin: 10px 0 6px; height: 24px; }
+.dist-tell { grid-column: 1 / -1; font-weight: 600; }
+.tall { min-height: 66px !important; }
 </style>

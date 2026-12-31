@@ -12,11 +12,11 @@ import { cleanHeartrate, summariseHeartrate, HR_MAX, HR_MIN } from './hrStream'
  */
 
 export const PULSE_ZONES = [
-	{ name: 'Z1 Easy',      min: 0,    max: 0.60, color: '#56d364' },
-	{ name: 'Z2 Aerobic',   min: 0.60, max: 0.70, color: '#4f8cff' },
-	{ name: 'Z3 Tempo',     min: 0.70, max: 0.80, color: '#f0b429' },
-	{ name: 'Z4 Threshold', min: 0.80, max: 0.90, color: '#fb8c00' },
-	{ name: 'Z5 VO₂max',   min: 0.90, max: 1.01, color: '#e53935' },
+	{ name: 'Easy',      min: 0,    max: 0.60, color: 'color-mix(in srgb, var(--color-running-primary) 50%, var(--graph-soft))' },
+	{ name: 'Aerobic',   min: 0.60, max: 0.70, color: 'var(--color-running-primary)' },
+	{ name: 'Tempo',     min: 0.70, max: 0.80, color: 'color-mix(in srgb, var(--warning-color) 68%, var(--graph-soft))' },
+	{ name: 'Threshold', min: 0.80, max: 0.90, color: 'var(--warning-color)' },
+	{ name: 'VO₂max',   min: 0.90, max: 1.01, color: 'var(--color-heartrate)' },
 ]
 
 export interface HRSettings { maxHR: number; restHR: number }

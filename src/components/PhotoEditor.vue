@@ -325,7 +325,7 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 			<button v-if="isNew && !image" class="pe-drop" @click="pick">
 				<n-icon :component="CameraOutline" class="pe-drop-icon" />
 				<span class="pe-drop-title">Take or choose a photo</span>
-				<span class="pe-drop-sub">Same spot, same light, same distance each time — it makes the timelapse.</span>
+				<span class="pe-drop-sub">Same spot, same light, same distance each time. That makes the timelapse.</span>
 			</button>
 
 			<template v-else>
@@ -379,12 +379,12 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 			<div class="pe-form">
 				<div class="pe-field">
 					<span class="pe-lbl">Pose</span>
-					<div class="pe-poses">
+					<div class="choices" role="group" aria-label="Pose">
 						<button
 							v-for="p in POSES"
 							:key="p.key"
-							class="pe-pose"
-							:class="{ active: form.pose === p.key }"
+							type="button"
+							:aria-pressed="form.pose === p.key"
 							@click="form.pose = p.key"
 						>{{ p.label }}</button>
 					</div>
@@ -396,7 +396,7 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 						v-model:formatted-value="form.date"
 						value-format="yyyy-MM-dd"
 						type="date"
-						size="small"
+						size="large"
 						:is-date-disabled="dateDisabled"
 					/>
 				</label>
@@ -409,7 +409,7 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 						:max="400"
 						:step="0.1"
 						:precision="1"
-						size="small"
+						size="large"
 						clearable
 						placeholder="Optional"
 						@update:value="weightTouched = true"
@@ -418,7 +418,7 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 
 				<label class="pe-field pe-wide">
 					<span class="pe-lbl">Note</span>
-					<input v-model="form.note" class="pe-input" maxlength="140" placeholder="Optional — e.g. end of cut, morning, fasted" />
+					<input v-model="form.note" maxlength="140" placeholder="End of cut, morning, fasted" />
 				</label>
 			</div>
 
@@ -453,8 +453,8 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 	align-items: center;
 	gap: 6px;
 	padding: 34px 20px;
-	border: 1.5px dashed var(--border-strong);
-	border-radius: var(--radius);
+	border: 2px dashed var(--border-strong);
+	border-radius: 22px;
 	background: var(--surface-2);
 	color: var(--text-color);
 	font: inherit;
@@ -464,13 +464,13 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 .pe-drop:hover { border-color: var(--primary-color); background: var(--primary-soft); }
 .pe-drop-icon { font-size: 2rem; color: var(--primary-color); }
 .pe-drop-title { font-weight: 600; }
-.pe-drop-sub { font-size: 0.78rem; color: var(--text-muted); max-width: 300px; line-height: 1.5; }
+.pe-drop-sub { font-size: 0.88rem; color: var(--text-muted); max-width: 300px; line-height: 1.5; }
 
 .pe-align { display: grid; grid-template-columns: minmax(0, 240px) 1fr; gap: 16px; align-items: start; }
 .pe-frame {
 	position: relative;
 	aspect-ratio: 3 / 4;
-	border-radius: var(--radius-sm);
+	border-radius: 18px;
 	overflow: hidden;
 	background: var(--background-color);
 	border: 1px solid var(--border-color);
@@ -492,8 +492,8 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 .pe-grid i:nth-child(4) { top: 66.66%; left: 0; right: 0; height: 1px; }
 
 .pe-tools { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.pe-hint { margin: 0; font-size: 0.78rem; line-height: 1.5; color: var(--text-secondary); }
-.pe-check { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; }
+.pe-hint { margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary); }
+.pe-check { display: flex; align-items: center; gap: 7px; font-size: 0.9rem; color: var(--text-secondary); cursor: pointer; }
 .pe-row { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .pe-error {
@@ -502,43 +502,15 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 	border-radius: var(--radius-sm);
 	background: var(--danger-soft);
 	color: var(--danger-color);
-	font-size: 0.8rem;
+	font-size: 0.9rem;
 	line-height: 1.5;
 }
 
-.pe-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.pe-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pe-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pe-form > .pe-field:first-child { grid-column: 1 / -1; }
+.pe-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .pe-wide { grid-column: 1 / -1; }
-.pe-lbl {
-	font-size: 0.74rem;
-	
-	color: var(--text-muted);
-}
-.pe-poses { display: flex; gap: 4px; }
-.pe-pose {
-	flex: 1;
-	font: inherit;
-	font-size: 0.8rem;
-	padding: 5px 0;
-	border-radius: var(--radius-sm);
-	border: 1px solid var(--border-color);
-	background: var(--surface-2);
-	color: var(--text-secondary);
-	cursor: pointer;
-}
-.pe-pose.active { border-color: var(--primary-color); background: var(--primary-soft); color: var(--primary-color); }
-.pe-input {
-	font: inherit;
-	font-size: 0.85rem;
-	padding: 6px 10px;
-	border-radius: var(--radius-sm);
-	border: 1px solid var(--border-color);
-	background: var(--surface-2);
-	color: var(--text-color);
-}
-.pe-input:focus { outline: none; border-color: var(--primary-color); }
-
-.pe-privacy { margin: 0; font-size: 0.74rem; line-height: 1.5; color: var(--text-muted); }
+.pe-privacy { margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-muted); }
 
 .pe-actions { display: flex; align-items: center; gap: 8px; }
 .pe-spacer { flex: 1; }
@@ -548,7 +520,5 @@ const ghostDate = computed(() => ghost.value ? format(parseISO(ghost.value.photo
 	.pe-frame { max-width: 280px; width: 100%; margin: 0 auto; }
 	.pe-form { grid-template-columns: 1fr 1fr; }
 	.pe-form > .pe-field:first-child { grid-column: 1 / -1; }
-	/* Below 16px iOS zooms the page on focus. */
-	.pe-input { font-size: 16px; }
 }
 </style>

@@ -29,3 +29,11 @@
 .lib .r-macros { grid-column: 1; grid-row: 2; }
 .lib .r-actions { grid-row: 1 / 3; grid-column: 3; }
 }
+
+/* Choices you tap: a category, a portion, a unit. */
+.fp-chip {
+	flex: none; min-height: 40px; padding: 0 15px; border: 0; border-radius: 99px;
+	background: var(--surface-2); color: var(--text-color); font: 650 0.9rem var(--font-family); cursor: pointer;
+}
+.fp-chip:hover { background: var(--surface-hover); }
+.fp-chip[aria-pressed='true'] { background: var(--text-color); color: var(--background-color); }
